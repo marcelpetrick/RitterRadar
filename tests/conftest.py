@@ -18,6 +18,12 @@ os.environ.setdefault("RITTERRADAR_SOURCES_FILE", "config/sources.yaml")
 os.environ.setdefault("RITTERRADAR_GEOCODER_EMAIL", "test@example.com")
 os.environ.setdefault("RITTERRADAR_WORKERS", "0")  # no workers in tests
 
+# A developer's local .env (auth token, home location, database path) must not
+# change test behaviour; tests configure everything through the environment.
+from ritterradar.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 
 @pytest.fixture(scope="session", autouse=True)
 def test_engine():
