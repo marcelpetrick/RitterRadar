@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ritterradar"
-version = "0.2.5"
+version = "0.2.6"
 description = "Discover German medieval markets, Renaissance festivals, and Viking fairs on an interactive map"
 authors = [{name = "Marcel Petrick", email = "mail@marcelpetrick.it"}]
 license = "GPL-3.0-or-later"
@@ -48,7 +48,7 @@ dev = [
     "pytest-cov==7.1.0",
     "httpx==0.29.0",
     "httpx2==2.18.1",
-    "sphinx==9.2.0",
+    "sphinx==9.1.1",
     "sphinx-rtd-theme==3.1.0",
     "types-beautifulsoup4==4.12.0.20250516",
     "types-PyYAML==6.0.12.20261206",

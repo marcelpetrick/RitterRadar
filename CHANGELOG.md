@@ -8,14 +8,14 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.2.5] — 2026-12-11
+## [0.2.6] — 2026-12-11
 ### Changed
 - Refresh pinned dependencies: FastAPI 0.167.0 (Starlette 1.10.0, which pulls in
   `opentelemetry-api`; no telemetry SDK or exporter is installed), Uvicorn 0.56.0,
   SQLModel 0.0.50, SQLAlchemy 2.1.10, Alembic 1.20.1, pydantic-settings 2.16.4,
   HTTPX 0.29.0, lxml 6.2.1, PyYAML 6.0.4, python-multipart 0.0.34, AnyIO 4.16.0,
   icalendar 7.3.3, Playwright 1.66.0, Ruff 0.17.7, mypy 2.4.1, pytest 9.2.0,
-  pytest-asyncio 1.5.0, Sphinx 9.2.0, setuptools 84.2.1 and the transitive
+  pytest-asyncio 1.5.0, Sphinx 9.1.1 (9.2 requires Python 3.13), setuptools 84.2.1 and the transitive
   inventories in `requirements/`.
 - Use `httpx2` for the Starlette test client, as Starlette now recommends, and set
   the pytest-asyncio fixture loop scope explicitly.
