@@ -118,6 +118,10 @@ def test_bad_credentials_are_throttled_without_blocking_valid_token(secure_app):
     assert c.get("/probe", headers={"Authorization": f"Bearer {secret}"}).status_code == 200
 
 
+def test_empty_auth_token_means_unset():
+    assert Settings(_env_file=None, auth_token="").auth_token is None
+
+
 def test_short_auth_token_is_rejected_at_configuration_boundary():
     with pytest.raises(ValueError, match="at least 32"):
         Settings(_env_file=None, auth_token="short")

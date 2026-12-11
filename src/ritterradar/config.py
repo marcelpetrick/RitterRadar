@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     @field_validator("auth_token")
     @classmethod
     def require_substantial_token(cls, token: SecretStr | None) -> SecretStr | None:
+        if token is not None and not token.get_secret_value():
+            return None  # an empty variable (e.g. from Compose) means "no token"
         if token is not None and len(token.get_secret_value()) < 32:
             raise ValueError("RITTERRADAR_AUTH_TOKEN must contain at least 32 characters")
         return token

@@ -68,4 +68,4 @@ docker-build:
 
 # Run the locally built image on http://127.0.0.1:8000 (data kept in volume ritterradar-data)
 docker-run:
-    docker run --rm -p 127.0.0.1:8000:8000 -v ritterradar-data:/app/data ritterradar:local
+    docker run --rm --network host -e RITTERRADAR_HOST=127.0.0.1 -v ritterradar-data:/app/data ritterradar:local

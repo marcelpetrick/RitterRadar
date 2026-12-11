@@ -5,9 +5,13 @@
 #   docker compose up -d        (pulls the published image)
 #   docker compose up --build   (builds from this checkout)
 #
-# Only the variables listed below are passed into the container. The local
-# .env is used for interpolation, so RITTERRADAR_HOST=127.0.0.1 from a native
-# setup does not break binding inside the container.
+# The container shares the host network and binds to 127.0.0.1 only, exactly
+# like a native start: open http://127.0.0.1:8000/ without a login. Only the
+# variables listed below are passed into the container.
+#
+# For access from other machines set RITTERRADAR_HOST=0.0.0.0, a random
+# RITTERRADAR_AUTH_TOKEN (32+ characters) and the extra RITTERRADAR_ALLOWED_HOSTS;
+# the app then requires that token from every client.
 
 services:
   ritterradar:
@@ -23,10 +27,11 @@ services:
     cpus: 2
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m,mode=1777
-    ports:
-      - "127.0.0.1:${RITTERRADAR_PUBLISH_PORT:-8000}:8000"
+    network_mode: host
     environment:
-      RITTERRADAR_AUTH_TOKEN: ${RITTERRADAR_AUTH_TOKEN:?Set a random token for container access}
+      RITTERRADAR_HOST: ${RITTERRADAR_CONTAINER_HOST:-127.0.0.1}
+      RITTERRADAR_PORT: ${RITTERRADAR_PUBLISH_PORT:-8000}
+      RITTERRADAR_AUTH_TOKEN: ${RITTERRADAR_AUTH_TOKEN:-}
       RITTERRADAR_ALLOWED_HOSTS: ${RITTERRADAR_ALLOWED_HOSTS:-["127.0.0.1","localhost"]}
       RITTERRADAR_GEOCODER_EMAIL: ${RITTERRADAR_GEOCODER_EMAIL:-ritterradar@localhost}
       RITTERRADAR_WORKERS: ${RITTERRADAR_WORKERS:-3}

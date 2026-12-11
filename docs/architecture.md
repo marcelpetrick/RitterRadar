@@ -62,7 +62,7 @@ consoles are disabled; `/api/docs` and `/api/redoc` serve a local API guide.
 Runtime configuration uses `RITTERRADAR_*` environment variables or `.env`.
 The native default is loopback with no auth token. This is for local use; a
 non-loopback client is denied until authentication is configured. Container
-Compose requires a token, publishes on loopback by default, runs read-only with
+Compose uses host networking bound to 127.0.0.1 (no token, local only), runs read-only with
 dropped capabilities and resource limits, and stores persistent data in a
 volume. Runtime database, lock, and log files use restrictive permissions.
 

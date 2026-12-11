@@ -161,58 +161,56 @@ Container Registry as
 
 ### Run the published image
 
-Generate a random token of at least 32 characters in your password manager and
-keep it there. Set the value in your shell before starting the container:
+The container shares the host network and listens on 127.0.0.1 only, like a
+native start, so no login is needed:
 
 ```bash
-export RITTERRADAR_AUTH_TOKEN='paste-the-generated-token-here'
 docker run -d --name ritterradar \
-  -p 127.0.0.1:8000:8000 \
+  --network host \
+  -e RITTERRADAR_HOST=127.0.0.1 \
   -v ritterradar-data:/app/data \
-  -e RITTERRADAR_AUTH_TOKEN \
   -e RITTERRADAR_GEOCODER_EMAIL=your@email.example \
   ghcr.io/marcelpetrick/ritterradar:latest
 ```
 
-Then open **http://127.0.0.1:8000** and enter username `ritterradar` plus the
-token as the password. Stop with `docker stop ritterradar`;
-the database survives in the `ritterradar-data` volume.
+Then open **http://127.0.0.1:8000**. Stop with `docker stop ritterradar`;
+the database survives in the `ritterradar-data` volume. Host networking is
+native on Linux; Docker Desktop (macOS/Windows) needs host networking enabled
+in its settings.
 
 ### Docker Compose
 
 ```bash
-export RITTERRADAR_AUTH_TOKEN='paste-the-generated-token-here'
 docker compose up -d                                 # published image
 docker compose up -d --build                         # build from this checkout
-RITTERRADAR_PUBLISH_PORT=13370 docker compose up -d  # different host port
+RITTERRADAR_PUBLISH_PORT=13370 docker compose up -d  # different port
 ```
 
-Compose requires `RITTERRADAR_AUTH_TOKEN` in your shell or `.env`; generate a
-random value of at least 32 characters in your password manager. The
-published port binds to 127.0.0.1 by default. Requests use HTTP Basic
-authentication (`ritterradar` as the username and the token as the password) or
-a Bearer token. For a custom hostname, add it to `RITTERRADAR_ALLOWED_HOSTS` as
-a JSON list. Compose passes
-only its explicitly listed settings into the container, so a native
-`RITTERRADAR_HOST=127.0.0.1` does not change the container's internal bind.
+Open **http://127.0.0.1:8000** — no login. Compose uses host networking and
+binds the app to 127.0.0.1, so it is reachable only from this machine. To serve
+other machines, set `RITTERRADAR_CONTAINER_HOST=0.0.0.0`, a random
+`RITTERRADAR_AUTH_TOKEN` of at least 32 characters and the public Host in
+`RITTERRADAR_ALLOWED_HOSTS` (JSON list); clients then authenticate with HTTP
+Basic (`ritterradar` plus the token) or a Bearer token. Compose passes only its
+explicitly listed settings into the container, so native `RITTERRADAR_HOST` and
+`RITTERRADAR_PORT` values in `.env` do not affect it.
 
 ### Build the image yourself
 
 ```bash
-export RITTERRADAR_AUTH_TOKEN='paste-the-generated-token-here'
 docker build -t ritterradar:local .
-docker run --rm -p 127.0.0.1:8000:8000 \
-  -e RITTERRADAR_AUTH_TOKEN \
+docker run --rm --network host -e RITTERRADAR_HOST=127.0.0.1 \
   -v ritterradar-data:/app/data ritterradar:local
 ```
 
-To use `just docker-run`, first set `RITTERRADAR_AUTH_TOKEN` in the shell or
-`.env` to a value of at least 32 characters.
+`just docker-run` runs the same command.
 
 ### Image details
 
 - Based on `python:3.14-slim` (Debian trixie), runs as the non-root user
-  `ritter` (UID/GID 10001) and binds to `0.0.0.0:8000` inside the container.
+  `ritter` (UID/GID 10001). The image default bind is `0.0.0.0:8000`, which
+  requires `RITTERRADAR_AUTH_TOKEN`; the commands above override it with
+  `RITTERRADAR_HOST=127.0.0.1` on the host network for login-free local use.
 - Data lives in the volume `/app/data` (`RITTERRADAR_DB_PATH=/app/data/ritterradar.db`).
   For a bind mount instead of a named volume, make the host directory writable
   for UID 10001: `mkdir -p data && sudo chown 10001:10001 data`.
@@ -270,7 +268,7 @@ Key settings:
 | `RITTERRADAR_HOST` | `127.0.0.1` | Bind address |
 | `RITTERRADAR_PORT` | `8000` | HTTP port |
 | `RITTERRADAR_LOG_LEVEL` | `INFO` | Log level |
-| `RITTERRADAR_AUTH_TOKEN` | unset | Optional on native loopback; required for network clients and Compose; at least 32 characters |
+| `RITTERRADAR_AUTH_TOKEN` | unset | Not needed for loopback (native or the host-network container); required for network clients; at least 32 characters; empty means unset |
 | `RITTERRADAR_ALLOWED_HOSTS` | `127.0.0.1`, `localhost`, `::1` | JSON list of accepted Host names; include any custom deployment host |
 | `RITTERRADAR_OFFLINE` | `false` | Disable outbound crawling/geocoding and external map tiles |
 | `RITTERRADAR_REQUEST_LIMIT` | `120` | Per-process request budget per 10 seconds |
