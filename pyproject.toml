@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ritterradar"
-version = "0.2.2"
+version = "0.2.3"
 description = "Discover German medieval markets, Renaissance festivals, and Viking fairs on an interactive map"
 authors = [{name = "Marcel Petrick", email = "mail@marcelpetrick.it"}]
 license = "GPL-3.0-or-later"
@@ -100,8 +100,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = [
     "--cov=ritterradar",
+    "--cov-branch",
     "--cov-report=term-missing",
-    "--cov-fail-under=98",
+    "--cov-report=json:coverage.json",
+    "--cov-fail-under=99",
 ]
 
 [tool.coverage.run]

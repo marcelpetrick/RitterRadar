@@ -34,16 +34,19 @@ jobs:
           pip install -c requirements/dev.txt -e ".[dev]"
 
       - name: Lint (ruff)
-        run: ruff check src tests scripts/browser_test.py scripts/audit_month.py
+        run: ruff check src tests scripts/browser_test.py scripts/audit_month.py scripts/coverage_gate.py
 
       - name: Format check (ruff)
-        run: ruff format --check src tests scripts/browser_test.py scripts/audit_month.py
+        run: ruff format --check src tests scripts/browser_test.py scripts/audit_month.py scripts/coverage_gate.py
 
       - name: Type check (mypy)
         run: mypy src
 
-      - name: Test (pytest)
+      - name: Test (pytest, line and branch coverage)
         run: pytest
+
+      - name: Coverage gate (line and branch each >= 99%)
+        run: python scripts/coverage_gate.py
 
       - name: Install browser test dependencies
         if: matrix.python-version == '3.14'

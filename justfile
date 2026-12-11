@@ -28,7 +28,7 @@ test-browser:
 
 # Lint with ruff
 lint:
-    ruff check src tests scripts/browser_test.py scripts/audit_month.py
+    ruff check src tests scripts/browser_test.py scripts/audit_month.py scripts/coverage_gate.py
 
 # Format with ruff
 fmt:
@@ -58,7 +58,7 @@ reset-db:
 crawl:
     bash scripts/trigger_crawl.sh
 
-# Run the full local quality gate (lint + format + types + tests + browser + docs)
+# Run the full local quality gate (lint + format + types + tests + coverage + browser + docs)
 ci:
     bash scripts/local_pipeline.sh
 

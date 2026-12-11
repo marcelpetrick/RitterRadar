@@ -169,7 +169,7 @@ requests; cached local events remain available.
 
 The pytest suite uses mocked HTTP and geocoding for offline deterministic
 coverage. `python scripts/browser_test.py` runs the offline browser regression.
-`bash scripts/local_pipeline.sh` runs Ruff, strict mypy, pytest with the 98%
-coverage gate, browser regression and warnings-as-errors Sphinx build when
+`bash scripts/local_pipeline.sh` runs Ruff, strict mypy, pytest with separate
+99% line and 99% branch coverage gates, browser regression and warnings-as-errors Sphinx build when
 tools are installed. CI additionally runs dependency and Bandit checks and
 builds/smoke-tests the container before its separate publication job.

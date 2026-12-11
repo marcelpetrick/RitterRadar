@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 from bs4 import BeautifulSoup
 
+from ritterradar.config import Settings
 from ritterradar.crawler.adapters import (
     fyndling,
     marktkalendarium,
@@ -469,3 +470,127 @@ async def test_spectaculum_parses_navigation_links():
 async def test_spectaculum_returns_empty_list_when_homepage_fails():
     with pytest.raises(RuntimeError):
         await spectaculum.SpectaculumAdapter().crawl(FakeClient({}))  # type: ignore[arg-type]
+
+
+# ── Coverage of remaining edge cases ────────────────────────────────────
+
+
+def test_marktkalendarium_location_without_city_and_short_rows():
+    cell = BeautifulSoup("<table><tr><td>D-55232</td></tr></table>", "lxml").td
+    assert marktkalendarium._parse_location(cell) == ("55232", None, "DE")
+    five_cells = BeautifulSoup(
+        f"<table><tr><td>6.6.{Y}</td><td>7.6.{Y}</td><td>Fest</td><td>D-1 X</td>"
+        "<td>Ort</td></tr></table>",
+        "lxml",
+    ).tr
+    assert marktkalendarium._parse_row(five_cells) is None
+
+
+def test_taterman_location_and_type_edge_cases():
+    # A postal code in the first part has no preceding city.
+    assert taterman_at._parse_location("2105 Leobendorf, Österreich") == (None, "2105")
+    assert taterman_at._parse_location("Österreich") == (None, None)
+    assert taterman_at._detect_type("Ritterfest Burg Clam") == "medieval"
+
+
+async def test_taterman_skips_non_date_starts_and_keeps_same_day_all_day_end():
+    feed = _ical(
+        _vevent("duration", "SUMMARY:Dauer statt Datum", "DTSTART:P1D"),
+        _vevent(
+            "sameday",
+            "SUMMARY:Burgfest Clam",
+            f"DTSTART;VALUE=DATE:{Y}0606",
+            f"DTEND;VALUE=DATE:{Y}0606",
+            "LOCATION:Burg Clam\\, Klam\\, 4352\\, Österreich",
+        ),
+    )
+    results = await taterman_at.TatermanAtAdapter().crawl(
+        FakeClient({taterman_at._FEED_URL: feed})  # type: ignore[arg-type]
+    )
+
+    assert [(r.name, r.start_date, r.end_date) for r in results] == [
+        ("Burgfest Clam", date(Y, 6, 6), date(Y, 6, 6))
+    ]
+    assert (results[0].city, results[0].postal_code) == ("Klam", "4352")
+
+
+async def test_mittelaltermarkt_online_enforces_page_and_record_budgets(monkeypatch):
+    monkeypatch.setattr(
+        mittelaltermarkt_online,
+        "get_settings",
+        lambda: Settings(_env_file=None, max_crawl_pages=2, max_crawl_records=1),
+    )
+    adapter = mittelaltermarkt_online.MittelaltermarktOnlineAdapter()
+    event = {"title": "Markt", "start_date": f"{Y}-06-01 10:00:00"}
+
+    for total_pages in (0, 3):
+        client = FakeClient({_api_url(1): json.dumps({"total_pages": total_pages})})
+        with pytest.raises(ValueError, match="page count exceeds budget"):
+            await adapter.crawl(client)  # type: ignore[arg-type]
+
+    too_many = FakeClient({_api_url(1): json.dumps({"total_pages": 1, "events": [event, event]})})
+    with pytest.raises(ValueError, match="record count exceeds budget"):
+        await adapter.crawl(too_many)  # type: ignore[arg-type]
+
+
+async def test_mittelaltermarkt_online_stops_at_first_empty_page():
+    page1 = {"total": 5, "total_pages": 2, "events": []}
+    client = FakeClient({_api_url(1): json.dumps(page1)})
+    adapter = mittelaltermarkt_online.MittelaltermarktOnlineAdapter()
+
+    assert await adapter.crawl(client) == []  # type: ignore[arg-type]
+    assert client.requested == [_api_url(1)]
+
+
+def test_trollfelsen_dutch_location_without_letter_suffix():
+    assert trollfelsen._parse_location("NL - 1234 Amsterdam") == ("1234", "Amsterdam", "NL")
+
+
+def test_trollfelsen_card_without_usable_picture_link_uses_list_url():
+    dates = f"<div>01.05.{Y} - 03.05.{Y}</div><div>DE - 06217 Merseburg</div>"
+    without_picture = f'<div class="event-card"><h3>Ohne Bild</h3>{dates}</div>'
+    picture_without_link = (
+        f'<div class="event-card"><div class="picture"><img alt="x"></div>'
+        f"<h3>Bild ohne Link</h3>{dates}</div>"
+    )
+    for html, name in ((without_picture, "Ohne Bild"), (picture_without_link, "Bild ohne Link")):
+        card = BeautifulSoup(html, "lxml").find(class_="event-card")
+        market = trollfelsen._parse_card(card)
+        assert market is not None
+        assert (market.name, market.source_url, market.city) == (
+            name,
+            trollfelsen._URL,
+            "Merseburg",
+        )
+
+
+async def test_vehi_mercatus_stops_at_the_page_safety_cap():
+    pages = {
+        vehi_mercatus._page_url(Y, n): _vm_row(f"01.06.{Y}", f"Markt {n}")
+        + f'<div class="mk-event-count">Seite {n} von 99</div>'
+        for n in range(1, 21)
+    }
+    client = FakeClient(pages)
+    results = await vehi_mercatus.VehiMercatusAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert [r.name for r in results] == [f"Markt {n}" for n in range(1, 20)]
+    assert vehi_mercatus._page_url(Y, 20) not in client.requested
+    assert client.requested[-1] == vehi_mercatus._page_url(Y + 1, 1)
+
+
+async def test_vehi_mercatus_full_page_without_counter_requests_next_page():
+    full_page = "".join(_vm_row(f"01.06.{Y}", f"Markt {n}") for n in range(50))
+    client = FakeClient(
+        {
+            vehi_mercatus._page_url(Y, 1): full_page,
+            vehi_mercatus._page_url(Y, 2): "<p>Keine weiteren Termine</p>",
+        }
+    )
+    results = await vehi_mercatus.VehiMercatusAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert len(results) == 50
+    assert client.requested[:3] == [
+        vehi_mercatus._page_url(Y, 1),
+        vehi_mercatus._page_url(Y, 2),
+        vehi_mercatus._page_url(Y + 1, 1),
+    ]

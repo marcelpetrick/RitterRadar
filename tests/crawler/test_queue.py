@@ -34,3 +34,19 @@ def test_recover_interrupted_jobs_marks_only_active_states_skipped(session: Sess
     assert by_source[901].finished_at is not None
     assert by_source[901].error_message == "Interrupted by application shutdown"
     assert by_source[903].status == "completed"
+
+
+def test_status_counts_only_known_job_states(session: Session):
+    session.add(CrawlJob(source_id=904, source_name="Unknown state job", status="archived"))
+    session.commit()
+
+    status = CrawlQueue(Settings(workers=0)).get_status()
+
+    states = ("pending", "running", "completed", "failed", "skipped")
+    window = session.exec(
+        select(CrawlJob).order_by(CrawlJob.id.desc()).limit(100)  # type: ignore[union-attr]
+    ).all()
+    assert window[0].status == "archived"
+    assert "archived" not in status
+    assert sum(status[state] for state in states) == sum(job.status in states for job in window)
+    assert sum(status[state] for state in states) < len(window)

@@ -19,7 +19,8 @@
 <!-- quality gate and project health -->
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://docs.astral.sh/ruff/)
 [![mypy: strict](https://img.shields.io/badge/mypy-strict-2a6db2?logo=python&logoColor=white)](pyproject.toml)
-[![Coverage gate: 98%](https://img.shields.io/badge/coverage%20gate-%E2%89%A598%25-brightgreen)](pyproject.toml)
+[![Line coverage: 99.9%](https://img.shields.io/badge/line%20coverage-99.9%25-brightgreen)](https://github.com/marcelpetrick/RitterRadar/actions/workflows/ci.yml)
+[![Branch coverage: 99.6%](https://img.shields.io/badge/branch%20coverage-99.6%25-brightgreen)](https://github.com/marcelpetrick/RitterRadar/actions/workflows/ci.yml)
 [![Adapters: 9 live sources](https://img.shields.io/badge/adapters-9%20live%20sources-556b2f)](config/sources.yaml)
 [![Last commit](https://img.shields.io/github/last-commit/marcelpetrick/RitterRadar/master?color=6b4f1d)](https://github.com/marcelpetrick/RitterRadar/commits/master)
 
@@ -63,7 +64,7 @@ in `pyproject.toml`.
 | **Crawling** | 9 live adapters (HTML, WordPress REST, iCal), polite client with backoff and per-adapter failure isolation |
 | **Data** | SQLite via SQLModel, Alembic migrations, three-phase deduplication, cached Nominatim geocoding |
 | **Interface** | Leaflet map, month/radius/type filters, upcoming-events preview, detail panel, live crawler log |
-| **Quality** | ruff, mypy strict, offline pytest suite with a 98 % coverage gate, offline Playwright regression run |
+| **Quality** | ruff, mypy strict, offline pytest suite gated at ≥ 99 % line and ≥ 99 % branch coverage, offline Playwright regression run |
 | **Delivery** | Multi-arch container on GHCR with SBOM and provenance, GitHub release with wheel and sdist |
 | **Development** | Continues through fixes, source maintenance and scoped extensions — no core feature is missing |
 
@@ -491,7 +492,8 @@ pip install -e ".[dev]"
 ### Run tests
 
 ```bash
-pytest                       # with coverage report; fails below 98 % coverage
+pytest                       # line + branch coverage report, writes coverage.json
+python scripts/coverage_gate.py  # fails unless line and branch coverage are each ≥ 99 %
 pytest --no-cov -x -q       # fast, stop on first failure
 ```
 
@@ -560,7 +562,7 @@ Documentation       : PASS
 ```
 
 The gate requires zero ruff findings, unchanged ruff formatting, a clean strict
-`mypy` run over `src`, the offline pytest suite at ≥ 98 % coverage, and the
+`mypy` run over `src`, the offline pytest suite at ≥ 99 % line and ≥ 99 % branch coverage, and the
 offline browser regression run; the Sphinx build follows. Stages whose optional
 tools are missing are reported as `SKIP` instead of silently passing. CI runs the
 same checks on Python 3.12, 3.13 and 3.14, with the browser stage on 3.14.

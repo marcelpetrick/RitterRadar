@@ -4,11 +4,15 @@
 
 import asyncio
 from datetime import date
+from types import SimpleNamespace
 
+import httpx
+import pytest
 from sqlmodel import Session, select
 
 import ritterradar.crawler.worker as worker_mod
 from ritterradar.crawler.base_adapter import AbstractCrawlerAdapter, MarketData
+from ritterradar.crawler.http_client import PoliteHttpClient
 from ritterradar.crawler.worker import CrawlWorker, _build_geo_query, _upsert_market
 from ritterradar.geocoding.nominatim import GeoResult
 from ritterradar.models.crawl_job import CrawlJob
@@ -372,3 +376,125 @@ def test_upsert_corrects_default_country_but_never_overrides_a_known_one(session
     _upsert_market(default, 47.3, 9.08, False, "B")
     session.refresh(market)
     assert market.country == "CH"
+
+
+async def test_run_loop_marks_job_failed_when_cancelled_mid_job(session: Session, monkeypatch):
+    _, job_id = _make_job(session, "Worker run cancelled")
+
+    async def cancelled_process(self: CrawlWorker, job_id: int, client: object) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(CrawlWorker, "_process", cancelled_process)
+    queue: asyncio.Queue[int | None] = asyncio.Queue()
+    queue.put_nowait(job_id)
+    worker = CrawlWorker(queue, worker_id=2)
+    worker.start()
+    assert worker._task is not None
+    with pytest.raises(asyncio.CancelledError):
+        await worker._task
+    # The job is acknowledged so queue.join() cannot hang on shutdown.
+    await asyncio.wait_for(queue.join(), timeout=5)
+
+    session.expire_all()
+    job = session.get(CrawlJob, job_id)
+    assert job is not None
+    assert (job.status, job.error_message) == ("failed", "Interrupted by application shutdown")
+
+
+class _ScopedAdapter(AbstractCrawlerAdapter):
+    BASE_URL = "https://www.adapter.example/termine"
+
+    def __init__(self) -> None:
+        self.seen: object = None
+
+    async def crawl(self, client):  # type: ignore[no-untyped-def]
+        self.seen = client
+        client.failures += 1  # e.g. one listing page answered with an HTTP error
+        return []
+
+
+async def test_polite_client_is_scoped_to_adapter_url_and_failures_mark_partial(
+    session: Session, monkeypatch
+):
+    adapter = _ScopedAdapter()
+    monkeypatch.setattr(worker_mod, "get_adapter", lambda name: adapter)
+    source_id, job_id = _make_job(session, "Worker scoped client")
+    raw = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200)))
+    shared = PoliteHttpClient(raw)
+
+    async with raw:
+        await _worker()._process(job_id, shared)
+
+    # The adapter's own URL wins over the source row, and requests are confined to it.
+    assert adapter.BASE_URL == "https://www.adapter.example/termine"
+    assert isinstance(adapter.seen, PoliteHttpClient) and adapter.seen is not shared
+    assert adapter.seen._allowed_hosts == frozenset({"adapter.example", "www.adapter.example"})
+    assert shared.failures == 0
+
+    session.expire_all()
+    job = session.get(CrawlJob, job_id)
+    source = session.get(Source, source_id)
+    assert job is not None and source is not None
+    assert job.status == "failed"
+    assert job.error_message.startswith("Partial crawl: 0 invalid records")
+    assert source.last_error == job.error_message and source.last_success_at is None
+
+
+async def test_wall_clock_budget_stops_persisting_records(session: Session, monkeypatch):
+    markets = [
+        MarketData(
+            name="Worker slow crawl market",
+            start_date=date(2031, 10, 1),
+            end_date=date(2031, 10, 2),
+            source_url="https://example.com/slow-crawl",
+            latitude=50.0,
+            longitude=8.0,
+        )
+    ]
+    ticks = iter([0.0])
+    monkeypatch.setattr(
+        worker_mod, "time", SimpleNamespace(monotonic=lambda: next(ticks, float("inf")))
+    )
+    monkeypatch.setattr(worker_mod, "get_adapter", lambda name: _StubAdapter(markets))
+    source_id, job_id = _make_job(session, "Worker slow crawl")
+
+    await _worker()._process(job_id, None)  # type: ignore[arg-type]
+
+    session.expire_all()
+    job = session.get(CrawlJob, job_id)
+    source = session.get(Source, source_id)
+    assert job is not None and source is not None
+    assert (job.status, job.error_message) == (
+        "failed",
+        "Processing failed or crawl deadline exceeded",
+    )
+    assert source.last_error == job.error_message
+    assert session.exec(select(Market).where(Market.name == "Worker slow crawl market")).all() == []
+
+
+async def test_bookkeeping_tolerates_rows_deleted_during_crawl(session: Session):
+    worker = _worker()
+    await worker._fail(987001, "gone")
+    await worker._complete(987001, 1, 1, 0)
+    await worker._update_source_error(987002, "gone")
+    await worker._update_source_success(987002)
+    assert session.get(CrawlJob, 987001) is None
+    assert session.get(Source, 987002) is None
+
+
+def test_upsert_insert_race_is_counted_as_no_change(session: Session, monkeypatch):
+    market = MarketData(
+        name="Worker race market",
+        start_date=date(2031, 11, 1),
+        end_date=date(2031, 11, 2),
+        source_url="https://example.com/race",
+    )
+    assert _upsert_market(market, None, None, False, "Race") == (1, 0)
+
+    # Another worker inserted the same identity between lookup and insert.
+    monkeypatch.setattr(worker_mod, "_find_existing_market", lambda *args, **kwargs: None)
+    assert _upsert_market(market, 50.0, 8.0, False, "Race") == (0, 0)
+
+    rows = session.exec(select(Market).where(Market.name == "Worker race market")).all()
+    assert len(rows) == 1
+    assert rows[0].latitude is None

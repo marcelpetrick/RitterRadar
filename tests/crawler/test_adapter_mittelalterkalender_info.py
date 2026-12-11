@@ -4,12 +4,15 @@
 
 from datetime import date
 
+from bs4 import BeautifulSoup
+
 from ritterradar.crawler.adapters.mittelalterkalender_info import (
     _HOME,
     BASE,
     MittelalterkalenderInfoAdapter,
     _discover_list_urls,
     _fallback_urls,
+    _parse_row,
 )
 from tests.crawler.fake_client import FakeClient
 
@@ -58,3 +61,37 @@ async def test_crawl_falls_back_to_known_patterns_without_homepage():
     results = await MittelalterkalenderInfoAdapter().crawl(client)  # type: ignore[arg-type]
     assert [r.name for r in results] == ["Ritterfest"]
     assert client.requested[:3] == [_HOME, new_style, old_style]
+
+
+def test_row_without_detail_link_keeps_site_url_and_detects_type():
+    soup = BeautifulSoup(
+        f"""<table><tr class="isbfilter"><!-- <td>Schweiz, </td> -->
+          <td>01.08.{_THIS}</td><td>02.08.{_THIS}</td>
+          <td><button>Wikingertreffen am See</button></td><td>8001</td><td>Zürich</td></tr>
+          <tr class="isbfilter"><td>03.08.{_THIS}</td><td>03.08.{_THIS}</td>
+          <td>Ritterturnier</td><td></td><td></td></tr></table>""",
+        "lxml",
+    )
+    wikinger, turnier = (_parse_row(row) for row in soup.find_all("tr"))
+
+    assert wikinger is not None and turnier is not None
+    assert (wikinger.market_type, wikinger.country, wikinger.source_url) == ("viking", "CH", BASE)
+    assert (turnier.name, turnier.postal_code, turnier.city, turnier.source_url) == (
+        "Ritterturnier",
+        None,
+        None,
+        BASE,
+    )
+
+
+async def test_crawl_skips_unparseable_rows_on_a_list_page():
+    url = f"{BASE}/mittelaltermarkt/mittelalterfeste-{_THIS}-nach-datum.php"
+    home = f'<a href="{url}">Liste</a>'
+    page = (
+        '<table><tr class="isbfilter"><td>demnächst</td><td>?</td><td>Fest</td>'
+        "<td>1</td><td>Ort</td></tr></table>" + _list_page("Burgfest Idstein", _THIS)
+    )
+    client = FakeClient({_HOME: home, url: page})
+    results = await MittelalterkalenderInfoAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert [r.name for r in results] == ["Burgfest Idstein"]

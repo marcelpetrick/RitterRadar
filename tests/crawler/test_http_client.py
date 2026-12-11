@@ -103,3 +103,83 @@ async def test_make_client_defaults():
         assert client.headers["User-Agent"] == http_client._USER_AGENT
         assert client.headers["Accept-Language"].startswith("de-DE")
         assert client.follow_redirects is False
+
+
+async def test_offline_mode_refuses_requests_without_network(monkeypatch):
+    monkeypatch.setattr(http_client.get_settings(), "offline", True)
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200)
+
+    raw, client = _polite(handler)
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="offline mode"):
+            await client.get("https://example.com/")
+    assert calls == []
+    assert client.failures == 1
+
+
+async def test_redirect_without_location_is_rejected():
+    raw, client = _polite(lambda request: httpx.Response(302))
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="Redirect missing Location"):
+            await client.get("https://example.com/")
+
+
+async def test_same_host_redirect_is_followed():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/old":
+            return httpx.Response(301, headers={"Location": "/new"})
+        return httpx.Response(200, text="moved")
+
+    raw, client = _polite(handler)
+    async with raw:
+        response = await client.get("https://example.com/old")
+    assert response.text == "moved"
+
+
+async def test_compressed_responses_are_rejected():
+    raw, client = _polite(
+        lambda request: httpx.Response(200, headers={"Content-Encoding": "gzip"}, content=b"x")
+    )
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="Compressed"):
+            await client.get("https://example.com/")
+
+
+async def test_declared_oversized_response_is_rejected(monkeypatch):
+    monkeypatch.setattr(http_client.get_settings(), "max_response_bytes", 4)
+    raw, client = _polite(lambda request: httpx.Response(200, content=b"0123456789"))
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="byte budget"):
+            await client.get("https://example.com/")
+
+
+async def test_undeclared_streamed_body_is_capped(monkeypatch):
+    monkeypatch.setattr(http_client.get_settings(), "max_response_bytes", 4)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        # No Content-Length: only the streamed byte count can enforce the budget.
+        return httpx.Response(200, stream=httpx.ByteStream(b"0123456789"))
+
+    raw, client = _polite(handler)
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="byte budget"):
+            await client.get("https://example.com/")
+    assert client.failures == 1
+
+
+async def test_negative_retry_budget_sends_no_request():
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200)
+
+    raw, client = _polite(handler, max_retries=-1)
+    async with raw:
+        with pytest.raises(httpx.RequestError, match="retries exhausted"):
+            await client.get("https://example.com/")
+    assert calls == []

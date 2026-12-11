@@ -212,6 +212,14 @@ def test_access_log_removes_private_query():
     assert "/api/markets" in record.getMessage()
 
 
+@pytest.mark.parametrize("args", [("only", "three", "args"), None])
+def test_access_log_leaves_other_records_untouched(args):
+    record = logging.LogRecord("uvicorn.access", 20, "", 0, "plain message", args, None)
+    original = record.args
+    assert PrivateAccessLog().filter(record)
+    assert record.args == original
+
+
 def test_instance_lock_excludes_sibling_and_releases(tmp_path):
     db = tmp_path / "private" / "app.db"
     owner = InstanceLock(db)
@@ -551,6 +559,21 @@ async def test_security_auth_failure_map_is_bounded(secure_app):
     assert await _send_security_request(middleware, authorization="Bearer wrong") == 401
     assert len(middleware.auth_failures) == 1024
     assert "0" not in middleware.auth_failures
+
+
+async def test_basic_auth_requires_the_fixed_username(secure_app):
+    _, settings = secure_app
+    settings.auth_token = SecretStr("c" * 32)
+
+    async def ok(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+    middleware = SecurityMiddleware(ok)
+    wrong_user = base64.b64encode(f"admin:{'c' * 32}".encode()).decode()
+    right_user = base64.b64encode(f"ritterradar:{'c' * 32}".encode()).decode()
+    assert await _send_security_request(middleware, authorization=f"Basic {wrong_user}") == 401
+    assert await _send_security_request(middleware, authorization=f"Basic {right_user}") == 200
 
 
 async def test_security_replays_bounded_body_to_downstream():

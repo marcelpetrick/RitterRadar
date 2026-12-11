@@ -20,6 +20,12 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Update the container base image to Python 3.14.11 (slim trixie, pinned digest),
   `actions/setup-python` to v7.1.0 and `docker/login-action` to v4.8.0.
 
+- Measure branch coverage and enforce line and branch coverage separately at
+  99% in `scripts/local_pipeline.sh` and CI through `scripts/coverage_gate.py`.
+  New offline tests cover adapter edge cases, date-parser rejections, HTTP client
+  limits, worker failure paths, geocoder validation and authentication details
+  (line coverage 99.9%, branch coverage 99.6%).
+
 ### Fixed
 - Skip a mittelaltermarkt-info.de entry whose event link has no text instead of
   aborting the parse of the whole country page.

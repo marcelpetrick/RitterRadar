@@ -194,3 +194,52 @@ async def test_generic_table_without_url_or_on_error_returns_nothing():
     adapter = generic_table.GenericTableAdapter(url="https://down.example/")
     with pytest.raises(RuntimeError):
         await adapter.crawl(FakeClient({}))  # type: ignore[arg-type]
+
+
+async def test_generic_table_ignores_extra_cells_and_keeps_postal_less_locations():
+    url = "https://kalender.example/termine"
+    page = f"""
+      <table>
+        <tr><th>Datum</th><th>Name</th><th>Ort</th></tr>
+        <tr><td>01.08.{Y}</td><td>Burgfest</td><td>Kiel</td><td>xy</td><td>Zusatzinfo</td></tr>
+        <tr><td>02.08.{Y}</td><td>Lagerleben</td></tr>
+      </table>
+    """
+    adapter = generic_table.GenericTableAdapter(url=url)
+    results = await adapter.crawl(FakeClient({url: page}))  # type: ignore[arg-type]
+
+    assert [(r.name, r.postal_code, r.city) for r in results] == [
+        ("Burgfest", None, None),
+        ("Lagerleben", None, None),
+    ]
+    assert results[0].original_text == f"01.08.{Y} | Burgfest | Kiel | xy | Zusatzinfo"
+
+
+async def test_mittelalterfeste_stops_after_the_page_limit():
+    def page(n: int) -> str:
+        # Whitespace-only text nodes inside the item must be skipped while scanning dates.
+        return f"""<article class="event">
+          <h3>Markttag {n}</h3>
+          <p>0{n}.06.{Y}</p>
+        </article>"""
+
+    pages = {_MF_URL: page(1), **{f"{_MF_URL}?seite={n}": page(n) for n in range(2, 7)}}
+    client = FakeClient(pages)
+    results = await mittelalterfeste.MittelalterfestAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert [r.name for r in results] == [f"Markttag {n}" for n in range(1, 6)]
+    assert results[0].start_date == date(Y, 6, 1)
+    assert f"{_MF_URL}?seite=6" not in client.requested
+    assert len(client.requested) == 5
+
+
+async def test_mittelaltermarkt_stops_after_the_page_limit():
+    def page(n: int) -> str:
+        return f'<div class="termin"><h3>Markt {n}</h3><p>0{n}.07.{Y}, 01833 Stolpen</p></div>'
+
+    pages = {_MM_URL: page(1), **{f"{_MM_URL}/page/{n}": page(n) for n in range(2, 6)}}
+    client = FakeClient(pages)
+    results = await mittelaltermarkt.MittelaltermarktAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert [r.name for r in results] == [f"Markt {n}" for n in range(1, 5)]
+    assert client.requested == [_MM_URL, *(f"{_MM_URL}/page/{n}" for n in range(2, 5))]

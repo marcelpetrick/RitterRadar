@@ -4,10 +4,13 @@
 
 from datetime import date
 
+from bs4 import BeautifulSoup
+
 from ritterradar.crawler.adapters.fyndling import (
     _URL,
     FyndlingAdapter,
     _parse_location,
+    _parse_row,
     parse_market_table,
 )
 from tests.crawler.fake_client import FakeClient
@@ -74,3 +77,41 @@ async def test_crawl_uses_market_page():
     results = await FyndlingAdapter().crawl(client)  # type: ignore[arg-type]
     assert client.requested == [_URL]
     assert all(r.start_date.year >= date.today().year for r in results)
+
+
+def test_explicit_country_code_wins_over_legacy_marker():
+    # The ISO suffix is authoritative; the older "(D)" marker is only stripped.
+    assert _parse_location("6020 Innsbruck (D) (🇦🇹AT)") == ("6020", "Innsbruck", "AT")
+
+
+def test_dated_rows_without_valid_date_or_name_are_skipped():
+    year = date.today().year
+    html = f"""
+    <table>
+    <tr data-date="{year}-06-01"><td>Termin folgt</td><td><a href="/e/x">Burgfest</a></td>
+      <td>24103 Kiel</td></tr>
+    <tr data-date="{year}-06-02"><td>02.06.{year}</td><td><a href="/e/y"> </a></td>
+      <td>24103 Kiel</td></tr>
+    </table>"""
+    assert parse_market_table(html, year) == []
+
+
+def test_row_without_link_uses_cell_text_and_list_url():
+    year = date.today().year
+    html = f"""<table><tr data-date="{year}-06-01"><td>01.06.{year}</td>
+      <td>Burgfest ohne Link</td><td>24103 Kiel</td></tr></table>"""
+    [market] = parse_market_table(html, year)
+    assert (market.name, market.city, market.source_url) == ("Burgfest ohne Link", "Kiel", _URL)
+
+
+def test_row_with_non_string_href_falls_back_to_list_url():
+    # A parser that treats href as multi-valued yields a list, not a URL string.
+    soup = BeautifulSoup(
+        '<table><tr data-date="2026-06-01"><td>01.06.2026</td>'
+        '<td><a href="/e/a /e/b">Burgfest</a></td><td>24103 Kiel</td></tr></table>',
+        "lxml",
+        multi_valued_attributes={"a": ["href"]},
+    )
+    market = _parse_row(soup.tr)
+    assert market is not None
+    assert (market.name, market.source_url) == ("Burgfest", _URL)

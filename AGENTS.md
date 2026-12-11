@@ -12,10 +12,10 @@ feature, fix, tests, docs, or release work.
 - Set up the environment with `bash scripts/prepare.sh`; this creates `.venv`
   and applies database migrations.
 - Run `bash scripts/local_pipeline.sh` (or `just ci`) before proposing a
-  change. It runs Ruff lint/format checks, strict mypy, pytest with the 98%
-  coverage gate, browser regression tests, and Sphinx documentation when the
+  change. It runs Ruff lint/format checks, strict mypy, pytest with separate
+  99% line and 99% branch coverage gates, browser regression tests, and Sphinx documentation when the
   optional tools are installed. CI additionally runs security scans.
-- Keep measured line coverage at or above 98% by testing meaningful behavior,
+- Keep measured line and branch coverage each at or above 99% by testing meaningful behavior,
   including failure paths; do not weaken the gate or add tests that merely
   mirror implementation details.
 - Useful focused checks: `pytest --no-cov -x -q`, `ruff check src tests`,

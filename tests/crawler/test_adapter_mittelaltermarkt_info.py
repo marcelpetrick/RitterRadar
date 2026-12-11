@@ -5,10 +5,12 @@
 from datetime import date
 
 import pytest
+from bs4 import BeautifulSoup
 
 from ritterradar.crawler.adapters.mittelaltermarkt_info import (
     PAGES,
     MittelaltermarktInfoAdapter,
+    _parse_paragraph,
     parse_event_page,
 )
 from tests.crawler.fake_client import FakeClient
@@ -126,3 +128,30 @@ async def test_crawl_fetches_all_country_pages_and_drops_past_years():
     results = await MittelaltermarktInfoAdapter().crawl(client)  # type: ignore[arg-type]
     assert client.requested == [url for _, url in PAGES]
     assert [r.name for r in results] == ["Raunacht"]
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    [
+        "05. 2026, Tag ohne Monat, 12345 Musterstadt, Hessen",
+        "31.02. – 02.03. 2026, Unmöglicher Beginn, 12345 Musterstadt, Hessen",
+        "10.09. – 05.09. 2026, Rückwärts, 12345 Musterstadt, Hessen",
+        "05.09. 2026, , 12345 Musterstadt, Hessen",
+        "05.09. 2026, Markt ohne Ortsangabe",
+    ],
+    ids=["day-without-month", "invalid-start", "end-before-start", "no-name", "no-location"],
+)
+def test_incomplete_entries_are_skipped(paragraph):
+    assert parse_event_page(_html(paragraph), "DE", _PAGE) == []
+
+
+def test_non_string_event_href_keeps_page_url():
+    # A parser that treats href as multi-valued yields a list instead of a URL.
+    soup = BeautifulSoup(
+        f'<p>05.09. 2026, <a href="{_EV}/a/ {_EV}/b/">Burgmarkt</a>, 34497 Korbach, Hessen</p>',
+        "lxml",
+        multi_valued_attributes={"a": ["href"]},
+    )
+    event = _parse_paragraph(soup.p, "DE", _PAGE)
+    assert event is not None
+    assert (event.name, event.postal_code, event.source_url) == ("Burgmarkt", "34497", _PAGE)

@@ -4,6 +4,8 @@
 
 from datetime import date
 
+import pytest
+
 from ritterradar.crawler.date_parser import parse_date_range
 
 
@@ -28,3 +30,32 @@ def test_returns_none_for_future_nonsense():
 def test_parse_with_surrounding_whitespace():
     result = parse_date_range("   12. Juli 2026   ")
     assert result == (date(2026, 7, 12), date(2026, 7, 12))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "12. bis 14. Foo 2026",  # day range with an unknown month name
+        "12. bis 32. Juli 2026",  # day range with an impossible end day
+        "30. Februar bis 31. April 2026",  # cross-month range of impossible days
+        "31.02.-31.04.2026",  # numeric short range of impossible days
+        "31.02.2026 - 01.03.2026",  # full numeric range with an impossible start
+        "12. Foo 2026",  # single day with an unknown month name
+        "32. Juli 2026",  # single day that does not exist
+    ],
+)
+def test_unparseable_dates_are_rejected_instead_of_guessed(text):
+    assert parse_date_range(text) is None
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        # The unknown start month invalidates the range; only the full end date remains.
+        ("12. Foo bis 14. Juli 2026", date(2026, 7, 14)),
+        ("31. Juni bis 2. Juli 2026", date(2026, 7, 2)),
+        ("31.02.-02.03.2026", date(2026, 3, 2)),
+    ],
+)
+def test_invalid_range_start_falls_back_to_the_valid_single_day(text, expected):
+    assert parse_date_range(text) == (expected, expected)

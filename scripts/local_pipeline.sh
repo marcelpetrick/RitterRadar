@@ -10,9 +10,10 @@
 #   1. ruff check          lint
 #   2. ruff format --check formatting
 #   3. mypy src            strict type check
-#   4. pytest              offline suite, fails below 98 % coverage
-#   5. browser_test.py     offline Playwright regression run (optional)
-#   6. sphinx-build        documentation build (optional)
+#   4. pytest              offline suite with line and branch coverage
+#   5. coverage gate       line and branch coverage must each be >= 99 %
+#   6. browser_test.py     offline Playwright regression run (optional)
+#   7. sphinx-build        documentation build (optional)
 #
 # Exits non-zero as soon as the summary contains a FAIL.
 set -uo pipefail
@@ -43,7 +44,7 @@ if [[ -x .venv/bin/python ]]; then
     source .venv/bin/activate
 fi
 
-LINT_TARGETS=(src tests scripts/browser_test.py scripts/audit_month.py)
+LINT_TARGETS=(src tests scripts/browser_test.py scripts/audit_month.py scripts/coverage_gate.py)
 SUMMARY=()
 FAILED=0
 
@@ -68,6 +69,7 @@ run_stage "Lint" ruff check "${LINT_TARGETS[@]}"
 run_stage "Format" ruff format --check "${LINT_TARGETS[@]}"
 run_stage "Types" mypy src
 run_stage "Tests" pytest
+run_stage "Coverage gate" python scripts/coverage_gate.py
 
 if [[ "$RUN_BROWSER" -eq 0 ]]; then
     skip_stage "Browser tests" "disabled via --no-browser"

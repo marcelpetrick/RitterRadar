@@ -199,3 +199,24 @@ def test_get_engine_creates_database_directory(tmp_path, monkeypatch):
         assert engine_mod.get_engine() is engine
     finally:
         engine.dispose()
+
+
+def test_app_without_static_directory_does_not_mount_static(monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    import ritterradar.main as main_module
+
+    original_exists = Path.exists
+    static_dir = main_module._STATIC
+    monkeypatch.setattr(
+        Path, "exists", lambda self: False if self == static_dir else original_exists(self)
+    )
+    spec = importlib.util.spec_from_file_location("ritterradar_main_nostatic", main_module.__file__)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    mounted = {getattr(route, "name", None) for route in module.app.routes}
+    assert "static" not in mounted
+    assert "static" in {getattr(route, "name", None) for route in main_module.app.routes}

@@ -137,6 +137,16 @@ def test_legacy_cache_match_requires_expected_postal_code_and_country():
     assert _legacy_result_matches(valid, "AT", "55444") is False
 
 
+def test_legacy_cache_match_checks_only_given_constraints():
+    entry = GeoResult(49.94, 7.73, "55444, Dörrebach, Deutschland", True)
+
+    assert _legacy_result_matches(entry, "DE", None) is True
+    assert _legacy_result_matches(entry, "NL", None) is False
+    assert _legacy_result_matches(entry, None, "55444") is True
+    assert _legacy_result_matches(entry, None, "10115") is False
+    assert _legacy_result_matches(entry, "XX", None) is False
+
+
 async def test_market_geocode_promotes_matching_legacy_cache_entry(monkeypatch):
     legacy = GeoResult(49.94, 7.73, "55444, Schöneberg, Landkreis Bad Kreuznach, Deutschland", True)
     cache_entries = {"55444, schöneberg": legacy}
