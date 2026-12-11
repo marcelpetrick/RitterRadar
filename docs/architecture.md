@@ -1,6 +1,6 @@
 # RitterRadar — Architecture
 
-> Updated: 2026-09-28 · documentation target: v0.2.0
+> Updated: 2026-12-11 · documentation target: v0.2.5
 
 RitterRadar is a local-first Python 3.12–3.14 application. FastAPI serves a
 Leaflet map and JSON API, asyncio workers crawl configured event sources, and

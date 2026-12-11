@@ -7,6 +7,8 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ---
 
 ## [Unreleased]
+
+## [0.2.5] — 2026-12-11
 ### Changed
 - Refresh pinned dependencies: FastAPI 0.167.0 (Starlette 1.10.0, which pulls in
   `opentelemetry-api`; no telemetry SDK or exporter is installed), Uvicorn 0.56.0,
