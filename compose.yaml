@@ -9,7 +9,7 @@
 # like a native start: open http://127.0.0.1:8000/ without a login. Only the
 # variables listed below are passed into the container.
 #
-# For access from other machines set RITTERRADAR_HOST=0.0.0.0, a random
+# For access from other machines set RITTERRADAR_CONTAINER_HOST=0.0.0.0, a random
 # RITTERRADAR_AUTH_TOKEN (32+ characters) and the extra RITTERRADAR_ALLOWED_HOSTS;
 # the app then requires that token from every client.
 
