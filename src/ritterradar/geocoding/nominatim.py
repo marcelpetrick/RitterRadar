@@ -65,10 +65,12 @@ async def geocode(
     country_code: str | None = None,
     postal_code: str | None = None,
     city: str | None = None,
+    allow_network: bool = True,
 ) -> GeoResult | None:
     """Geocode *query* using Nominatim with cache and rate limiting.
 
-    Returns ``None`` when the address cannot be resolved at all.
+    Returns ``None`` when the address cannot be resolved at all. With
+    *allow_network* false, only cached (or earlier-version cached) results are used.
     Sets ``uncertain=True`` for coarse results (country, state, county) and for
     results that neither name the requested *city* nor reach an importance of 0.4.
     """
@@ -101,6 +103,9 @@ async def geocode(
             if not previous.uncertain:
                 _cache_set(cache_key, previous)
                 return previous
+
+    if not allow_network:
+        return previous
 
     lookup_query = _structured_query(postal_code, city) or query
     result = await _nominatim_lookup(

@@ -271,7 +271,15 @@ async def test_successful_crawl_geocodes_only_what_is_needed(session: Session, m
     )
     assert source.last_success_at is not None and source.last_error is None
     assert calls == [
-        ("80331, München", {"country_code": "DE", "postal_code": "80331", "city": "München"})
+        (
+            "80331, München",
+            {
+                "country_code": "DE",
+                "postal_code": "80331",
+                "city": "München",
+                "allow_network": True,
+            },
+        )
     ]
     geocoded = session.exec(select(Market).where(Market.name == "Worker geocoded market")).one()
     assert (geocoded.latitude, geocoded.longitude) == (48.137, 11.575)
@@ -498,3 +506,44 @@ def test_upsert_insert_race_is_counted_as_no_change(session: Session, monkeypatc
     rows = session.exec(select(Market).where(Market.name == "Worker race market")).all()
     assert len(rows) == 1
     assert rows[0].latitude is None
+
+
+async def test_geocoding_budget_stores_remaining_events_without_lookups(
+    session: Session, monkeypatch
+):
+    markets = [
+        MarketData(
+            name="Worker deferred geocode market",
+            start_date=date(2031, 12, 1),
+            end_date=date(2031, 12, 2),
+            postal_code="99084",
+            city="Erfurt",
+            source_url="https://example.com/deferred-geocode",
+        )
+    ]
+    calls: list[object] = []
+
+    async def cache_miss(query: str, user_agent: str, **kwargs: object) -> None:
+        calls.append(kwargs["allow_network"])
+
+    # The job starts at t=0; the record is reached after the geocoding window
+    # (the last quarter of the 900 s budget) but before the job deadline.
+    ticks = iter([0.0])
+    monkeypatch.setattr(worker_mod, "time", SimpleNamespace(monotonic=lambda: next(ticks, 700.0)))
+    monkeypatch.setattr(worker_mod, "geocode", cache_miss)
+    monkeypatch.setattr(worker_mod, "get_adapter", lambda name: _StubAdapter(markets * 2))
+    source_id, job_id = _make_job(session, "Worker deferred geocode")
+
+    await _worker()._process(job_id, None)  # type: ignore[arg-type]
+
+    session.expire_all()
+    job = session.get(CrawlJob, job_id)
+    source = session.get(Source, source_id)
+    assert job is not None and source is not None
+    assert (job.status, job.events_inserted) == ("completed", 1)
+    assert source.last_success_at is not None and source.last_error is None
+    # Unresolved cache-only results are retried per record, never over the network.
+    assert calls == [False, False]
+    query = select(Market).where(Market.name == "Worker deferred geocode market")
+    stored = session.exec(query).one()
+    assert stored.latitude is None

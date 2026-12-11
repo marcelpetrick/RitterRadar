@@ -87,6 +87,12 @@ class CrawlWorker:
 
     async def _process_job(self, job_id: int, client: PoliteHttpClient) -> None:
         settings = get_settings()
+        # The budget covers the whole job, matching the asyncio.timeout in _process.
+        deadline = time.monotonic() + settings.crawl_timeout_seconds
+        # Nominatim allows about one lookup per second, so a first crawl of a large
+        # source cannot geocode every location in time. Stop new lookups early
+        # enough to store every event; the next crawl resolves the rest.
+        geocode_until = deadline - min(300.0, settings.crawl_timeout_seconds / 4)
         source_name: str = ""
         source_adapter: str = ""
         source_id: int | None = None
@@ -140,8 +146,7 @@ class CrawlWorker:
         # crawl, rather than repeating the same failed lookups for every row.
         locations: dict[tuple[str, str | None, str | None, str], GeoResult | None] = {}
 
-        rejected = 0
-        deadline = time.monotonic() + settings.crawl_timeout_seconds
+        rejected = deferred = 0
         if len(markets) > settings.max_crawl_records:
             raise ValueError("Event count exceeds crawl budget")
         for raw_market in markets:
@@ -166,15 +171,22 @@ class CrawlWorker:
                 geo_query = _build_geo_query(mdata)
                 if geo_query:
                     key = (mdata.country, mdata.postal_code, mdata.city, geo_query)
-                    if key not in locations:
-                        locations[key] = await geocode(
+                    if key in locations:
+                        result = locations[key]
+                    else:
+                        allow_network = time.monotonic() < geocode_until
+                        result = await geocode(
                             geo_query,
                             user_agent,
                             country_code=mdata.country,
                             postal_code=mdata.postal_code,
                             city=mdata.city,
+                            allow_network=allow_network,
                         )
-                    result = locations[key]
+                        if result is not None or allow_network:
+                            locations[key] = result
+                        else:
+                            deferred += 1
                     if result:
                         lat, lon, uncertain = result.latitude, result.longitude, result.uncertain
 
@@ -183,6 +195,13 @@ class CrawlWorker:
             updated += upd
 
         await self._complete(job_id, len(markets), inserted, updated)
+        if deferred:
+            logger.info(
+                "Worker %d: %s — geocoding of %d events deferred to the next crawl",
+                self._worker_id,
+                source_name,
+                deferred,
+            )
         if rejected or (isinstance(client, PoliteHttpClient) and client.failures):
             message = (
                 f"Partial crawl: {rejected} invalid records; upstream requests may have failed"

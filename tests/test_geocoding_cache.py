@@ -212,3 +212,29 @@ def test_postal_match_without_country_constraint():
     assert _matches_expected_location(raw, None, "55444") is True
     assert _matches_expected_location(raw, None, "55445") is False
     assert _matches_expected_location(raw, None, None) is True
+
+
+async def test_cache_only_geocode_never_looks_up(monkeypatch):
+    async def unexpected_lookup(*args: object, **kwargs: object) -> None:
+        raise AssertionError("cache-only geocoding must not query Nominatim")
+
+    monkeypatch.setattr(nominatim, "_nominatim_lookup", unexpected_lookup)
+    cached = GeoResult(49.0, 9.0, "Cache Only Town, Deutschland", False)
+    key = nominatim._cache_key("cache only town", "DE", None, "Cache Only Town")
+    nominatim._cache_set(key, cached)
+    assert (
+        await nominatim.geocode(
+            "cache only town",
+            "RitterRadar/test",
+            country_code="DE",
+            city="Cache Only Town",
+            allow_network=False,
+        )
+        == cached
+    )
+    assert (
+        await nominatim.geocode(
+            "uncached cache only town", "RitterRadar/test", country_code="DE", allow_network=False
+        )
+        is None
+    )
