@@ -106,6 +106,15 @@ def test_undated_and_non_event_paragraphs_are_skipped():
     assert parse_event_page(html, "CH", _PAGE) == []
 
 
+def test_empty_event_link_skips_only_that_entry():
+    html = _html(
+        f'03.10. 2026, <a href="{_EV}/leer/"></a>, 34497 Korbach, Hessen',
+        f'04.10. 2026, <a href="{_EV}/ok/">Herbstmarkt</a>, 34497 Korbach, Hessen',
+    )
+    results = parse_event_page(html, "DE", _PAGE)
+    assert [event.name for event in results] == ["Herbstmarkt"]
+
+
 async def test_crawl_fetches_all_country_pages_and_drops_past_years():
     year = date.today().year
     de_url = PAGES[0][1]

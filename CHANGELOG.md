@@ -20,6 +20,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Update the container base image to Python 3.14.11 (slim trixie, pinned digest),
   `actions/setup-python` to v7.1.0 and `docker/login-action` to v4.8.0.
 
+### Fixed
+- Skip a mittelaltermarkt-info.de entry whose event link has no text instead of
+  aborting the parse of the whole country page.
+
 ## [0.2.0] — 2026-09-28
 ### Added
 - Open a matching market directly from an `/?event=...` link, including a

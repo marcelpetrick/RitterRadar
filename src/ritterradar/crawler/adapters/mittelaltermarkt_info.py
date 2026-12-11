@@ -142,7 +142,7 @@ def _parse_paragraph(p: Tag, country: str, page_url: str) -> MarketData | None:
         href = link.get("href")
         if isinstance(href, str):
             source_url = href
-        tail = rest.split(name, 1)[-1] if name in rest else rest
+        tail = rest.split(name, 1)[-1] if name and name in rest else rest
     else:
         name, _, tail = rest.partition(",")
         name = name.strip()
