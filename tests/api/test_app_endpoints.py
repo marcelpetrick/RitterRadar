@@ -8,6 +8,19 @@ from fastapi.testclient import TestClient
 from ritterradar.geocoding.nominatim import GeoResult
 
 
+@pytest.fixture
+def app_state(client: TestClient):
+    """Expose the shared app state and restore its crawl queue afterwards.
+
+    Starlette keeps state in an internal mapping, which pytest's monkeypatch
+    cannot restore reliably, so the original queue is reinstated explicitly.
+    """
+    state = client.app.state  # type: ignore[attr-defined]
+    original = state.crawl_queue
+    yield state
+    state.crawl_queue = original
+
+
 def test_index_page_renders(client: TestClient):
     response = client.get("/")
     assert response.status_code == 200
@@ -28,14 +41,14 @@ def test_local_api_reference_is_served_without_external_assets(client: TestClien
         assert "https://" not in response.text
 
 
-def test_readiness_reports_worker_and_database_state(client: TestClient, monkeypatch):
+def test_readiness_reports_worker_and_database_state(client: TestClient, app_state, monkeypatch):
     from types import SimpleNamespace
 
-    client.app.state.crawl_queue = SimpleNamespace(
+    app_state.crawl_queue = SimpleNamespace(
         _workers=[SimpleNamespace(_task=SimpleNamespace(done=lambda: False))]
     )
     assert client.get("/ready").json() == {"ready": True}
-    client.app.state.crawl_queue = None
+    app_state.crawl_queue = None
     assert client.get("/ready").status_code == 503
 
     monkeypatch.setattr("ritterradar.main.get_engine", lambda: (_ for _ in ()).throw(OSError()))
@@ -96,8 +109,8 @@ def test_geo_progress_counts_add_up(client: TestClient):
     assert data["total"] == data["geocoded"] + data["pending"]
 
 
-def test_crawl_endpoints_without_initialised_queue(client: TestClient, monkeypatch):
-    monkeypatch.setattr(client.app.state, "crawl_queue", None)  # type: ignore[attr-defined]
+def test_crawl_endpoints_without_initialised_queue(client: TestClient, app_state):
+    app_state.crawl_queue = None
     assert client.get("/api/crawl/status").json() == {"error": "crawler not initialised"}
     assert client.post("/api/crawl/trigger").json() == {
         "error": "crawler not initialised",
@@ -105,7 +118,7 @@ def test_crawl_endpoints_without_initialised_queue(client: TestClient, monkeypat
     }
 
 
-def test_crawl_endpoints_use_initialized_queue(client: TestClient, monkeypatch):
+def test_crawl_endpoints_use_initialized_queue(client: TestClient, app_state):
     class Queue:
         def get_status(self):
             return {"workers": 1, "queue_size": 2}
@@ -113,7 +126,7 @@ def test_crawl_endpoints_use_initialized_queue(client: TestClient, monkeypatch):
         def enqueue_all(self):
             return 3
 
-    monkeypatch.setattr(client.app.state, "crawl_queue", Queue())  # type: ignore[attr-defined]
+    app_state.crawl_queue = Queue()
     assert client.get("/api/crawl/status").json() == {"workers": 1, "queue_size": 2}
     assert client.post("/api/crawl/trigger").json() == {
         "enqueued": 3,

@@ -10,8 +10,8 @@
 
 <!-- stack, pinned to the versions this release ships -->
 [![Python 3.12–3.14](https://img.shields.io/badge/Python-3.12%E2%80%933.14-3776ab?logo=python&logoColor=white)](pyproject.toml)
-[![FastAPI 0.141.1](https://img.shields.io/badge/FastAPI-0.141.1-009688?logo=fastapi&logoColor=white)](pyproject.toml)
-[![SQLModel 0.0.42](https://img.shields.io/badge/SQLModel-0.0.42-7e56c2)](pyproject.toml)
+[![FastAPI 0.167.0](https://img.shields.io/badge/FastAPI-0.167.0-009688?logo=fastapi&logoColor=white)](pyproject.toml)
+[![SQLModel 0.0.50](https://img.shields.io/badge/SQLModel-0.0.50-7e56c2)](pyproject.toml)
 [![SQLite](https://img.shields.io/badge/SQLite-003b57?logo=sqlite&logoColor=white)](src/ritterradar/database)
 [![Leaflet 1.9.4](https://img.shields.io/badge/Leaflet-1.9.4-199900?logo=leaflet&logoColor=white)](src/ritterradar/static/vendor)
 [![Containers: amd64 and arm64](https://img.shields.io/badge/GHCR-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)](https://github.com/marcelpetrick/RitterRadar/pkgs/container/ritterradar)

@@ -8,7 +8,7 @@
 # Run:    docker run --rm -e RITTERRADAR_AUTH_TOKEN=<random-32+-character-token> \
 #           -p 127.0.0.1:8000:8000 -v ritterradar-data:/app/data ritterradar
 
-ARG PYTHON_IMAGE=python:3.14.7-slim-trixie@sha256:cad9a2c871761c413caa6fdd6441c783451e740a48aaeba60ae62a8b53525ef6
+ARG PYTHON_IMAGE=python:3.14.11-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
 
 # ── Stage 1: build the virtual environment ───────────────────────────
 FROM ${PYTHON_IMAGE} AS builder
