@@ -49,7 +49,7 @@
 > *"Free as in freedom — and as in the freedom to roam medieval markets."*
 
 ### The map in action
-![RitterRadar map with event filters, upcoming markets and crawler status](media/currentStateWebUi.png)
+![RitterRadar map with event filters, upcoming markets and crawler status](docs/media/currentStateWebUi.png)
 
 ---
 
@@ -591,11 +591,12 @@ open docs/_build/html/index.html
 | [`CHANGELOG.md`](CHANGELOG.md) | Released versions and what each one changed |
 | [`docs/architecture.md`](docs/architecture.md) | C4 container and component diagrams |
 | [`docs/september-2026-audit.md`](docs/september-2026-audit.md) | Read-only audit of one month of live crawl results |
-| [`documents/00_VISION.md`](documents/00_VISION.md) | Project vision and non-negotiable constraints |
-| [`documents/01_plan.md`](documents/01_plan.md) | Phase plan from skeleton to quality loop |
-| [`documents/02_issues.md`](documents/02_issues.md) | Known issues and their resolution state |
-| [`documents/03_sources.md`](documents/03_sources.md) | Per-source structure, disabled sources, rejected candidates |
-| [`documents/04_ideas.md`](documents/04_ideas.md) | Ideas not scheduled yet |
+| [`docs/00_VISION.md`](docs/00_VISION.md) | Project vision and non-negotiable constraints |
+| [`docs/01_plan.md`](docs/01_plan.md) | Phase plan from skeleton to quality loop |
+| [`docs/02_issues.md`](docs/02_issues.md) | Known issues and their resolution state |
+| [`docs/03_sources.md`](docs/03_sources.md) | Per-source structure, disabled sources, rejected candidates |
+| [`docs/04_ideas.md`](docs/04_ideas.md) | Ideas not scheduled yet |
+| [`docs/review20260927.md`](docs/review20260927.md) | September 2026 security, privacy, reliability and delivery review |
 | `docs/source/` | Sphinx API documentation (`sphinx-build docs/source docs/_build/html`) |
 
 ---
@@ -632,12 +633,12 @@ See `docs/architecture.md` for full C4 container and component diagrams.
 
 ```mermaid
 flowchart TB
-    Browser["🌐 **Browser**
+    Browser["🌐 <b>Browser</b>
     Leaflet map · Vanilla JS
     map.js · filters.js
     detail-panel.js · crawler-status.js · activity-log.js"]
 
-    FastAPI["⚙ **FastAPI** · uvicorn
+    FastAPI["⚙ <b>FastAPI</b> · uvicorn
     /api/markets · /api/crawl
     /api/settings · /api/sources · /health"]
 

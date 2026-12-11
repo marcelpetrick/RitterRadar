@@ -25,6 +25,10 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   New offline tests cover adapter edge cases, date-parser rejections, HTTP client
   limits, worker failure paths, geocoder validation and authentication details
   (line coverage 99.9%, branch coverage 99.6%).
+- Move the project documents (`00_VISION.md` to `04_ideas.md`), the September
+  2026 review and the README screenshot from the repository root into `docs/`,
+  repair the affected links, and render the README diagram's bold labels
+  correctly in Mermaid.
 
 ### Fixed
 - Skip a mittelaltermarkt-info.de entry whose event link has no text instead of

@@ -2,7 +2,7 @@
 
 **Status:** Draft v1  
 **Created:** 2026-06-25  
-**Derived from:** `documents/00_VISION.md`
+**Derived from:** `docs/00_VISION.md`
 
 ---
 
@@ -548,15 +548,15 @@ Each adapter must handle:
 - [x] `docs/source/adapter_guide.rst` — step-by-step adapter development guide
 - [x] Sphinx autodoc configured for all public classes and functions
 - [x] `CHANGELOG.md` — full history from v0.0.0 to current
-- [x] `documents/03_sources.md` — per-adapter structure, quirks, architecture
-- [x] `documents/02_issues.md` — review findings tracker
+- [x] `docs/03_sources.md` — per-adapter structure, quirks, architecture
+- [x] `docs/02_issues.md` — review findings tracker
 
 ### Phase 8 — Quality Loop 🔄 ONGOING
 
 - [x] `ruff check src/` — **0 violations** (fully lint-clean)
 - [x] mypy strict — passes with documented overrides for untyped third-party libs
 - [ ] Coverage ≥ 90% — **current threshold 80%; goal 90% not yet met** (48 tests pass but adapter-level fixtures missing)
-- [ ] Review cycle pass — see `documents/02_issues.md` for open findings
+- [ ] Review cycle pass — see `docs/02_issues.md` for open findings
 - [ ] Performance profile under 5 000+ market records
 - [ ] Security review: SSRF guard on PoliteHttpClient domain-drift (partial); HTML sanitisation not yet applied to `original_text`
 

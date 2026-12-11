@@ -31,7 +31,7 @@ Format: severity-rated findings from periodic review passes.
 | ID | Severity | Component | Finding | Status |
 |---|---|---|---|---|
 | R2-001 | MEDIUM | `pyproject.toml` | Coverage threshold set to 80%; vision document specifies 90% goal | **Fixed** — pytest enforces 98% coverage |
-| R2-002 | LOW | `documents/02_issues.md` | File contained raw uvicorn log output instead of structured findings | **Fixed** 2026-06-26 — replaced with this document |
+| R2-002 | LOW | `docs/02_issues.md` | File contained raw uvicorn log output instead of structured findings | **Fixed** 2026-06-26 — replaced with this document |
 | R2-003 | LOW | Slider UX | Umkreis slider capped at 500 km — unusable for Austria/Switzerland events | **Fixed** v0.0.36 — range extended to 0–1024 km, step 8 |
 | R2-004 | LOW | Sidebar UX | "Suchen" button was next to the Heimatort input field (side-by-side); visually displaced | **Fixed** v0.0.36 — button moved below input (`flex-direction: column`) |
 | R2-005 | LOW | Legend | "Unsicherer Ort !" label was informal and used a stray exclamation mark | **Fixed** v0.0.37 — renamed to "Ungefährer Ort" |
@@ -54,7 +54,7 @@ been added.
 
 ## Security review remediation — 2026-09-28
 
-The 14 findings from [`review20260927.md`](../review20260927.md) have
+The 14 findings from [`review20260927.md`](review20260927.md) have
 implemented controls for browser/API trust, crawler destinations, bounded work,
 validation, failure reporting, privacy, and process ownership. Runtime and
 development dependency audits now report no known vulnerabilities, and Bandit

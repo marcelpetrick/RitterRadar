@@ -7,7 +7,7 @@ feature, fix, tests, docs, or release work.
 
 ## Local workflow
 
-- Read `README.md`, `documents/00_VISION.md`, `docs/architecture.md`, and the
+- Read `README.md`, `docs/00_VISION.md`, `docs/architecture.md`, and the
   relevant adapter/API tests before changing behavior.
 - Set up the environment with `bash scripts/prepare.sh`; this creates `.venv`
   and applies database migrations.

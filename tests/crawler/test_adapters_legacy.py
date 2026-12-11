@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Marcel Petrick <mail@marcelpetrick.it>
 """Offline fixture tests for the disabled heuristic adapters and generic_table.
 
-Their sites are offline (see documents/03_sources.md), but the adapters stay
+Their sites are offline (see docs/03_sources.md), but the adapters stay
 registered and must keep working if a source is re-enabled or reused.
 """
 
