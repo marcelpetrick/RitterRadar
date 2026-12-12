@@ -332,7 +332,9 @@ re-crawls while the process is running; each run only re-queues sources whose ow
 has elapsed. Jobs that outlive the crawl timeout are marked failed
 ("Stale job reset") so their source can be crawled again. A crawl that stored
 events but saw invalid records or failed requests ends as `partial`: it counts
-as a success and keeps the warning in the source's last error.
+as a success and keeps the warning in the source's last error. Upcoming events
+that a source stopped listing (cancelled, or moved to new dates) are withdrawn
+after a complete crawl once no source has listed them for 1.5 crawl intervals.
 
 ---
 

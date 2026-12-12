@@ -128,8 +128,12 @@ before they start) and records failures as failed or partial jobs instead of
 silently reporting success; a partial job still advances the source's last
 success time. Job bookkeeping is best effort, a worker that dies unexpectedly is
 restarted, and per-record database work runs in a thread so API requests are
-served during large crawls. Shutdown cancels workers and recovers unfinished
-jobs.
+served during large crawls. Each stored event records when a crawl last listed
+it; after a complete (not partial) crawl, upcoming events of that source that
+no source has listed for 1.5 crawl intervals are withdrawn from the map. A
+crawl that lists fewer than half of the known upcoming events withdraws nothing,
+and an event that is listed again returns. Shutdown cancels workers and
+recovers unfinished jobs.
 
 An exclusive lock beside the database prevents two application processes from
 sharing the same SQLite file and queue. A stale lock is released by the

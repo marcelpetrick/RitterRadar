@@ -41,6 +41,10 @@ class Market(SQLModel, table=True):
     source_url: str = Field(index=True)
     source_name: str
     hidden: bool = Field(default=False, index=True)
+    # Set by the last crawl that listed the event; a completed crawl of the
+    # owning source withdraws events no source has listed for a while.
+    last_seen_at: datetime | None = Field(default=None)
+    withdrawn: bool = Field(default=False, index=True)
     confidence_score: float = Field(default=1.0)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

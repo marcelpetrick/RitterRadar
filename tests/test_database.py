@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Schema migration at startup and SQLite connection settings."""
 
-from datetime import date
 from pathlib import Path
 
 import pytest
@@ -62,18 +61,24 @@ def test_fresh_database_is_created_by_migrations(file_engine):
 
 
 def test_legacy_create_all_database_is_stamped_and_keeps_data(file_engine):
-    SQLModel.metadata.create_all(file_engine)
-    with Session(file_engine) as session:
-        session.add(
-            Market(
-                name="Legacy",
-                start_date=date(2030, 5, 1),
-                end_date=date(2030, 5, 2),
-                source_url="https://example.com/legacy",
-                source_name="Test",
+    # Releases before startup migrations created the initial schema with
+    # create_all and recorded no revision.
+    from alembic import command
+
+    command.upgrade(
+        migrations.alembic_config(migrations.find_alembic_ini(), file_engine), "12c0a110fad2"
+    )
+    with file_engine.begin() as conn:
+        conn.execute(text("DROP TABLE alembic_version"))
+        conn.execute(
+            text(
+                "INSERT INTO market (name, market_type, start_date, end_date, country,"
+                " geocode_uncertain, original_text, source_url, source_name, hidden,"
+                " confidence_score, created_at, updated_at) VALUES ('Legacy', 'medieval',"
+                " '2030-05-01', '2030-05-02', 'DE', 0, '', 'https://example.com/legacy',"
+                " 'Test', 0, 1.0, '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
             )
         )
-        session.commit()
     assert "alembic_version" not in inspect(file_engine).get_table_names()
 
     migrations.upgrade_database(file_engine, migrations.find_alembic_ini())

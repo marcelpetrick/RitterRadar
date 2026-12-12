@@ -70,6 +70,7 @@ def _identity_siblings(session: Session, markets: list[Market]) -> list[Market]:
     rows = session.exec(
         select(Market)
         .where(Market.end_date >= Market.start_date)
+        .where(Market.withdrawn == False)  # noqa: E712 — SQL expression
         .where(cast(Any, Market.source_url).in_(urls))
         .limit(_CAP + 1)
     ).all()
@@ -98,7 +99,11 @@ def list_markets(
     if radius_km is not None and (lat is None or lon is None):
         raise HTTPException(status_code=422, detail="radius_km requires lat and lon")
 
-    stmt = select(Market).where(Market.end_date >= Market.start_date)
+    # Withdrawn events are no longer listed by any source (see the crawl worker).
+    stmt = select(Market).where(
+        Market.end_date >= Market.start_date,
+        Market.withdrawn == False,  # noqa: E712 — SQL expression
+    )
     if date_from:
         stmt = stmt.where(Market.end_date >= date_from)
     if date_to:

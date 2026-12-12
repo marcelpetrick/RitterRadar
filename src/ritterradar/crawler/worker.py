@@ -12,7 +12,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, func, select
@@ -181,6 +181,7 @@ class CrawlWorker:
         locations: dict[tuple[str, str | None, str | None, str], GeoResult | None] = {}
 
         rejected = deferred = reversed_dates = 0
+        crawl_started = datetime.now(UTC)
         if len(markets) > settings.max_crawl_records:
             raise ValueError("Event count exceeds crawl budget")
         for raw_market in markets:
@@ -262,6 +263,21 @@ class CrawlWorker:
             return
         await self._complete(job_id, len(markets), inserted, updated)
         await self._update_source_success(source_id)
+        cutoff = crawl_started - timedelta(hours=1.5 * settings.crawl_interval_hours)
+        withdrawn = await asyncio.to_thread(_withdraw_unseen, source_name, crawl_started, cutoff)
+        if withdrawn < 0:
+            logger.warning(
+                "Worker %d: %s — crawl listed under half of the known events; nothing withdrawn",
+                self._worker_id,
+                source_name,
+            )
+        elif withdrawn:
+            logger.info(
+                "Worker %d: %s — %d events no longer listed, withdrawn",
+                self._worker_id,
+                source_name,
+                withdrawn,
+            )
         logger.info(
             "Worker %d: %s done — %d found, %d inserted, %d updated",
             self._worker_id,
@@ -403,6 +419,7 @@ def _upsert_market(
                 confidence_score=mdata.confidence_score,
                 created_at=now,
                 updated_at=now,
+                last_seen_at=now,
             )
             try:
                 session.add(market)
@@ -425,6 +442,8 @@ def _upsert_market(
             if owner:
                 existing.end_date = mdata.end_date
             existing.updated_at = now
+            existing.last_seen_at = now
+            existing.withdrawn = False
             # Adopt a corrected spelling that differs only in whitespace.
             if existing.name != mdata.name and _compact(existing.name) == _compact(mdata.name):
                 existing.name = mdata.name
@@ -455,6 +474,38 @@ def _upsert_market(
             session.add(existing)
             session.commit()
             return 0, 1
+
+
+def _naive_utc(value: datetime) -> datetime:
+    """SQLite returns naive datetimes; compare everything as naive UTC."""
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
+
+
+def _withdraw_unseen(source_name: str, started: datetime, cutoff: datetime) -> int:
+    """Withdraw upcoming events of *source_name* that no source listed since *cutoff*.
+
+    Runs only after a complete crawl. Returns -1 without changes when this
+    crawl saw fewer than half of the source's active upcoming events, which
+    points to a broken scrape rather than cancelled events.
+    """
+    with Session(get_engine()) as session:
+        rows = session.exec(
+            select(Market).where(
+                Market.source_name == source_name,
+                Market.withdrawn == False,  # noqa: E712 — SQL expression
+                Market.end_date >= date.today(),
+            )
+        ).all()
+        start, limit = _naive_utc(started), _naive_utc(cutoff)
+        seen = sum(1 for m in rows if m.last_seen_at and _naive_utc(m.last_seen_at) >= start)
+        if seen * 2 < len(rows):
+            return -1
+        stale = [m for m in rows if m.last_seen_at is None or _naive_utc(m.last_seen_at) < limit]
+        for market in stale:
+            market.withdrawn = True
+            session.add(market)
+        session.commit()
+        return len(stale)
 
 
 def _location_changed(existing: Market, mdata: MarketData) -> bool:
