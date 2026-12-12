@@ -6,7 +6,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.2.22] — 2026-12-12
 ### Added
 - `eventgilde` adapter: ~500 dated German events from the eventgilde.com year
   pages (current and next year), parsed from the embedded Nuxt payload with
@@ -14,6 +14,43 @@ Versioning follows [Semantic Versioning](https://semver.org/).
   cancelled dates are skipped. EventGilde event URLs are stable identities, so
   changed dates update the stored event. README and source docs list 10 active
   adapters.
+- Events that a source no longer lists (cancelled, or the old dates of moved
+  events) are withdrawn after a complete crawl once no source has listed them
+  for 1.5 crawl intervals; a crawl that sees under half of the known events
+  withdraws nothing. First Alembic migration (`market.last_seen_at`,
+  `market.withdrawn`).
+- Crawl jobs can end as `partial` (events stored, some records or requests
+  failed); the UI shows them separately as "Teilweise".
+
+### Changed
+- Docker Compose and the documented `docker run` commands use host networking
+  bound to 127.0.0.1: http://127.0.0.1:8000 opens without a login. Remote
+  access still requires `RITTERRADAR_AUTH_TOKEN`; an empty token means unset.
+- The app refuses to start without a token when it binds a non-loopback
+  address or accepts a non-loopback Host (a same-host reverse proxy otherwise
+  exposed the API unauthenticated).
+- Startup runs Alembic migrations (stamping databases created by older
+  releases), SQLite uses WAL with a busy timeout, and per-record crawl writes
+  run in a thread so the API stays responsive.
+- `POST /api/crawl/trigger` re-reads `config/sources.yaml`; removed sources are
+  disabled and per-source `crawl_interval_hours` is honoured.
+- Market filters run in SQL, so the row cap applies to matching rows only.
+- Removed the adapters for four defunct sources (mittelalterfeste.de,
+  mittelaltermarkt.com, ritterschaft.de, schwerttanz.de).
+- Tests ignore a developer's local `.env`.
+
+### Fixed
+- Large first crawls (Fyndling, Vehi Mercatus, Mittelalterkalender) failed at
+  the 15-minute deadline while geocoding; new Nominatim lookups now stop in
+  time and the rest is resolved by the next crawl.
+- A database error during job bookkeeping killed the worker and left its
+  source blocked until restart; stale jobs are reset and dead workers restart.
+- Write endpoints committed after responding, so a locked database reported
+  success; they now commit first and answer 503 on failure.
+- Another source no longer overwrites an event's end date and programme.
+- Date ranges crossing New Year are kept instead of dropped.
+- The UI reported failed saves (home location, history, hide, crawl trigger) as
+  success, and the crawler log stopped after 100 jobs.
 
 ## [0.2.6] — 2026-12-11
 ### Changed

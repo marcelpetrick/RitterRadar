@@ -55,9 +55,9 @@
 
 ## Project status
 
-Current release: `0.2.6` — refreshed dependencies (FastAPI 0.167, SQLAlchemy 2.1,
-Python 3.14.11 container), a crawler parsing fix, and separate 99% line and
-branch coverage gates. The package version is set
+Current release: `0.2.22` — login-free local Docker deployment, the new
+EventGilde source, reliable large first crawls, withdrawal of events that
+sources stopped listing, and fixes from a full code and architecture review. The package version is set
 in `pyproject.toml`.
 
 | Area | State |
@@ -154,7 +154,7 @@ Container Registry as
 | Tag | Content |
 |---|---|
 | `latest` | Most recent release |
-| `X.Y.Z` | A specific release (e.g. `0.2.6`) |
+| `X.Y.Z` | A specific release (e.g. `0.2.22`) |
 | `X.Y` | Latest release in that minor series (e.g. `0.2`) |
 | `edge` | Latest build of `master` |
 | `sha-<commit>` | Build of one exact commit |
@@ -238,8 +238,8 @@ To cut a release, update `version` in `pyproject.toml`, add its changelog entry,
 commit and push `master`, then push the matching annotated tag:
 
 ```bash
-git tag -a v0.2.6 -m "RitterRadar 0.2.6"
-git push origin v0.2.6
+git tag -a v0.2.22 -m "RitterRadar 0.2.22"
+git push origin v0.2.22
 ```
 
 `release.yml` publishes the GitHub release only after the checks, container
@@ -638,6 +638,10 @@ Key endpoints:
 | `POST` | `/api/settings/geocode` | Geocode an address from a JSON body |
 | `GET` | `/health` | Liveness check |
 | `GET` | `/ready` | Readiness check |
+
+`GET /api/markets` pages (`offset`, `limit`, `X-Total-Count`) count stored rows.
+The map merges cross-source duplicates after loading all pages, so the counts it
+shows can be lower.
 
 ---
 
