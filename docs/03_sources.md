@@ -1,6 +1,6 @@
 # RitterRadar — Crawler Sources Documentation
 
-Last verified: 2026-09-13 · 9 active sources · 4 disabled
+Last verified: 2026-09-13 (EventGilde: 2026-12-11) · 10 active sources · 4 disabled
 
 ---
 
@@ -20,6 +20,7 @@ new calendars were searched for. Events returned per adapter on that day:
 | Taterman.at | 40 | — |
 | **Fyndling.de** | ~1,320 | **New** |
 | **Mittelaltermarkt-info.de** | ~320 | **New** |
+| **EventGilde** | ~500 (2027 page, checked 2026-12-11) | **New** (added 2026-12) |
 
 The four disabled sources are still unavailable (see below).
 
@@ -411,6 +412,51 @@ Cross-year ranges (`27.12. – 02.01. 2027`) put the start in the previous year.
 
 ---
 
+### 10. EventGilde
+
+| Property | Value |
+|---|---|
+| **Adapter** | `eventgilde` · `__version__ = "0.1.0"` |
+| **Base URL** | https://www.eventgilde.com |
+| **List URLs** | `/mittelaltermaerkte/{YEAR}` for the current and the next year |
+| **Events/year** | ~500 dated events (2027 page, 421 distinct event pages) |
+| **Coverage** | Germany (markets, festivals, tournaments, banquets, Viking events, LARP) |
+| **robots.txt** | Allows crawling; only `/login`, `/bildernachweis`, `/debug-calendar`, `/event/_*` disallowed |
+
+**Page structure:** a prerendered Nuxt page. The markup renders only the first
+few event cards, so the adapter reads the embedded `__NUXT_DATA__` payload: a
+flat devalue array in which objects reference their values by index.
+
+```text
+data["jahr-events-2027"].events[] = {
+  slug, title, category, subgenre,
+  dates[] = { status, startDate, endDate,
+              location { name, address { addressLocality, postalCode, addressRegion },
+                         geo { latitude, longitude } } } }
+```
+
+**Known quirks:**
+- Multi-day events are usually stored as one date entry per day (with opening
+  times); consecutive days at the same place are merged into one record. Other
+  events give `startDate`/`endDate` directly. Recurring events (taverns, LARP
+  series) yield one record per disjoint date range with the same event URL.
+- Categories map to market types: `market`, `festival`, `tournament`,
+  `banquet` → `medieval` (title keywords may refine to christmas, Viking,
+  renaissance or fantasy), `viking` → `viking`, `christmas` → `christmas`,
+  `larp` → `fantasy`.
+- Dates with status `EventCancelled`, entries without city and postcode (e.g.
+  "Spielort wird noch bekannt gegeben") and draft slugs starting with `_` are
+  skipped. About 90% of dates carry coordinates, which skip Nominatim.
+- No country field appears in the payload (all observed events are German); an
+  `addressCountry` ISO code is used when present, otherwise `DE`.
+- The current year's page answered `404` on 2026-12-11; the 2027 page also lists
+  the remaining December 2026 dates. A missing year page is skipped; the crawl
+  fails only if no year page can be read.
+- `/event/{slug}` URLs are stable identities (`market_identity.py`), so a date
+  change updates the stored event instead of adding a duplicate.
+
+---
+
 ## Disabled Sources (re-checked 2026-09-13, still unavailable)
 
 | Source | URL | Reason disabled |
@@ -428,7 +474,6 @@ Cross-year ranges (`27.12. – 02.01. 2027`) put the start in the previous year.
 |---|---|
 | mittelalter-zeitreise.de | Calendar reports "keine Termine für das Jahr 2026" — no current data |
 | mittelalterkalender.at | Only 12 events; calendar data is loaded from `/api/`, which robots.txt disallows |
-| eventgilde.com | Nuxt app; list pages carry no dates (one request per event needed) and include placeholder entries |
 | mirimor.ch | Free-text Jimdo pages without parseable dates; `Crawl-Delay: 5` |
 | carnica-spectaculi.de | Single organizer (~12 events), already covered by the aggregators |
 

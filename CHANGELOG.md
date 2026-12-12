@@ -7,6 +7,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 ---
 
 ## [Unreleased]
+### Added
+- `eventgilde` adapter: ~500 dated German events from the eventgilde.com year
+  pages (current and next year), parsed from the embedded Nuxt payload with
+  source coordinates; per-day dates are merged into multi-day events and
+  cancelled dates are skipped. EventGilde event URLs are stable identities, so
+  changed dates update the stored event. README and source docs list 10 active
+  adapters.
 
 ## [0.2.6] — 2026-12-11
 ### Changed

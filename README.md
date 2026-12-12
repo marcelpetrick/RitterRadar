@@ -88,7 +88,7 @@ only where a `vX.Y.Z` tag matches that version and
 | Feature | Description |
 |---|---|
 | **Auto-crawling** | Background workers harvest events from all configured sources on startup |
-| **9 active adapters** | mittelalterkalender.info, vehi-mercatus.de, spectaculum.de, marktkalendarium.de, mittelaltermarkt.online, taterman.at, trollfelsen.de, fyndling.de, mittelaltermarkt-info.de |
+| **10 active adapters** | mittelalterkalender.info, vehi-mercatus.de, spectaculum.de, marktkalendarium.de, mittelaltermarkt.online, taterman.at, trollfelsen.de, fyndling.de, mittelaltermarkt-info.de, eventgilde.com |
 | **Multi-format parsing** | HTML scraping (BeautifulSoup), REST API (WordPress Events Calendar), iCal feeds (RFC 5545) |
 | **Deduplication** | Three-phase upsert (PLZ → city → source_url) merges the same event from multiple sources |
 | **Pre-geocoded fast path** | mittelaltermarkt.online supplies lat/lon directly — Nominatim skipped for ~530 events per crawl |
@@ -649,7 +649,7 @@ flowchart TB
     subgraph Engine["🕷 Crawler Engine"]
         Queue["CrawlQueue  ·  asyncio.Queue"]
         Workers["CrawlWorkers ×3  ·  PoliteHttpClient
-        9 adapters + generic_table fallback
+        10 adapters + generic_table fallback
         0.5–2 s polite delay · exponential backoff"]
         Queue --> Workers
     end
@@ -665,6 +665,9 @@ flowchart TB
         pre-geocoded lat/lon included"]
         ICAL["iCal feed  RFC 5545
         taterman.at"]
+        NUXT["Embedded Nuxt payload
+        eventgilde.com
+        pre-geocoded lat/lon included"]
     end
 
     Nominatim["📍 Nominatim
@@ -691,4 +694,5 @@ flowchart TB
     style HTML      fill:#0d0600,stroke:#3a5a3a,color:#a08060
     style REST      fill:#0d0600,stroke:#3a5a3a,color:#a08060
     style ICAL      fill:#0d0600,stroke:#3a5a3a,color:#a08060
+    style NUXT      fill:#0d0600,stroke:#3a5a3a,color:#a08060
 ```

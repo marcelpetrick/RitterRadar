@@ -3,6 +3,7 @@
 """Crawler adapters — imported here so the registry picks them all up."""
 
 from ritterradar.crawler.adapters import (  # noqa: F401
+    eventgilde,
     fyndling,
     generic_table,
     marktkalendarium,

@@ -92,6 +92,15 @@ sources:
     enabled: true
     crawl_interval_hours: 24
 
+  # EventGilde — Nuxt calendar for DE (markets, festivals, tournaments, LARP).
+  # ~500 dated events for 2027 (incl. remaining December dates) with lat/lon.
+  # Pages: /mittelaltermaerkte/{YEAR}; parses the embedded __NUXT_DATA__ payload.
+  - name: "EventGilde"
+    url: "https://www.eventgilde.com"
+    adapter: "eventgilde"
+    enabled: true
+    crawl_interval_hours: 24
+
   # ── DISABLED — investigate before re-enabling ─────────────────────────
 
   # mittelalterfeste.de — domain expired, now parked on Sedo (sedo.com).

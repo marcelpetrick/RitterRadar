@@ -5,14 +5,24 @@ from urllib.parse import urlsplit
 
 from ritterradar.models.market import Market
 
+# Source name -> (hosts, path prefix) of pages that identify one event.
+_STABLE_EVENT_PAGES: dict[str, tuple[frozenset[str], str]] = {
+    "Taterman.at": (frozenset({"taterman.at", "www.taterman.at"}), "/termin/"),
+    "EventGilde": (frozenset({"eventgilde.com", "www.eventgilde.com"}), "/event/"),
+}
+
 
 def has_stable_event_url(source_name: str, url: str) -> bool:
-    """Taterman's iCal URL identifies an event even when its dates change."""
+    """Taterman's iCal URLs and EventGilde's event pages identify an event even
+    when its dates change."""
+    rule = _STABLE_EVENT_PAGES.get(source_name)
+    if rule is None:
+        return False
+    hosts, prefix = rule
     parsed = urlsplit(url)
     return (
-        source_name == "Taterman.at"
-        and parsed.hostname in {"taterman.at", "www.taterman.at"}
-        and parsed.path.startswith("/termin/")
+        parsed.hostname in hosts
+        and parsed.path.startswith(prefix)
         and len(parsed.path.strip("/").split("/")) == 2
     )
 
