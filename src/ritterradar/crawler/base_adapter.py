@@ -45,9 +45,13 @@ class MarketData:
     longitude: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)] | None = None
 
 
+# Building a TypeAdapter compiles a validation schema; do it once, not per record.
+_MARKET_ADAPTER = TypeAdapter(MarketData)
+
+
 def validate_market(value: MarketData) -> MarketData:
     """Validate every adapter before coordinates or text enter persistence."""
-    validated = TypeAdapter(MarketData).validate_python(asdict(value))
+    validated = _MARKET_ADAPTER.validate_python(asdict(value))
     if not safe_web_url(validated.source_url):
         raise ValueError("Invalid event source URL")
     if (validated.latitude is None) != (validated.longitude is None):

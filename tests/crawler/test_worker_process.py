@@ -128,10 +128,12 @@ async def test_invalid_records_and_excluded_events_are_reported_as_partial(
     job = session.get(CrawlJob, job_id)
     source = session.get(Source, source_id)
     assert job is not None and source is not None
-    assert job.status == "failed"
+    # The broken record and the reversed date range are both counted as rejected.
+    assert job.status == "partial"
     assert job.events_discovered == 3
-    assert job.error_message.startswith("Partial crawl: 1 invalid records")
+    assert job.error_message.startswith("Partial crawl: 2 invalid records")
     assert source.last_error == job.error_message
+    assert source.last_success_at is not None
     assert (
         session.exec(select(Market).where(Market.source_name == "Worker partial source")).all()
         == []
@@ -354,7 +356,8 @@ def test_upsert_enriches_existing_market_from_another_source(session: Session):
 
     market = session.exec(select(Market).where(Market.name == "Worker enrichment market")).one()
     session.refresh(market)
-    assert market.end_date == date(2031, 7, 3)
+    # Another source fills gaps but does not move the owning source's end date.
+    assert market.end_date == date(2031, 7, 2)
     assert (market.postal_code, market.address) == ("24103", "Rathausplatz")
     assert market.program_text == "Musik und Gaukler"
     assert market.original_text == "a much longer original text"
@@ -443,9 +446,9 @@ async def test_polite_client_is_scoped_to_adapter_url_and_failures_mark_partial(
     job = session.get(CrawlJob, job_id)
     source = session.get(Source, source_id)
     assert job is not None and source is not None
-    assert job.status == "failed"
+    assert job.status == "partial"
     assert job.error_message.startswith("Partial crawl: 0 invalid records")
-    assert source.last_error == job.error_message and source.last_success_at is None
+    assert source.last_error == job.error_message and source.last_success_at is not None
 
 
 async def test_wall_clock_budget_stops_persisting_records(session: Session, monkeypatch):

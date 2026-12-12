@@ -22,7 +22,7 @@ class CrawlJob(SQLModel, table=True):
     source_name: str
     status: str = Field(
         default="pending",
-        description="pending | running | completed | failed | skipped",
+        description="pending | running | completed | partial | failed | skipped",
         index=True,
     )
     started_at: datetime | None = Field(default=None)

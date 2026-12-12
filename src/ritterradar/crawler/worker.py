@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -29,6 +30,8 @@ from ritterradar.models.market import Market
 from ritterradar.models.source import Source
 
 logger = logging.getLogger(__name__)
+# Pause before replacing a dead worker so a persistent fault cannot spin.
+_RESTART_DELAY = 1.0
 
 
 class CrawlWorker:
@@ -38,17 +41,39 @@ class CrawlWorker:
         self._queue = queue
         self._worker_id = worker_id
         self._task: asyncio.Task | None = None  # type: ignore[type-arg]
+        self._stopping = False
+        self.restarts = 0
 
     def start(self) -> None:
-        self._task = asyncio.create_task(self._run(), name=f"crawler-worker-{self._worker_id}")
+        self._stopping = False
+        self._spawn(0.0)
+
+    def _spawn(self, delay: float) -> None:
+        self._task = asyncio.create_task(self._run(delay), name=f"crawler-worker-{self._worker_id}")
+        self._task.add_done_callback(self._on_task_done)
+
+    def _on_task_done(self, task: "asyncio.Task[None]") -> None:
+        """Replace a worker that died unexpectedly; shutdown and sentinels end it."""
+        if self._stopping or task.cancelled() or task.exception() is None:
+            return
+        logger.error(
+            "Worker %d stopped unexpectedly (%s); restarting",
+            self._worker_id,
+            type(task.exception()).__name__,
+        )
+        self.restarts += 1
+        self._spawn(_RESTART_DELAY)
 
     async def stop(self) -> None:
+        self._stopping = True
         if self._task:
             self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
 
-    async def _run(self) -> None:
+    async def _run(self, delay: float = 0.0) -> None:
+        if delay:
+            await asyncio.sleep(delay)
         async with make_client() as http:
             client = PoliteHttpClient(http)
             while True:
@@ -61,11 +86,18 @@ class CrawlWorker:
                 except asyncio.CancelledError:
                     await self._fail(job_id, "Interrupted by application shutdown")
                     raise
-                except Exception:
+                except Exception as exc:
+                    # Never let one job end the loop: a dead worker would leave
+                    # the queue undrained and the job stuck as running.
+                    logger.error(
+                        "Worker %d: unhandled error for job %d (%s)",
+                        self._worker_id,
+                        job_id,
+                        type(exc).__name__,
+                    )
                     await self._fail(
                         job_id, "Unexpected processing failure; inspect local diagnostics"
                     )
-                    logger.error("Worker %d: unhandled error for job %d", self._worker_id, job_id)
                 finally:
                     self._queue.task_done()
 
@@ -77,13 +109,9 @@ class CrawlWorker:
             await self._fail(job_id, "Interrupted by application shutdown")
             raise
         except Exception:
-            await self._fail(job_id, "Processing failed or crawl deadline exceeded")
-            with Session(get_engine()) as session:
-                job = session.get(CrawlJob, job_id)
-                source_id = job.source_id if job else None
-            await self._update_source_error(
-                source_id, "Processing failed or crawl deadline exceeded"
-            )
+            message = "Processing failed or crawl deadline exceeded"
+            await self._fail(job_id, message)
+            await self._update_source_error(_job_source_id(job_id), message)
 
     async def _process_job(self, job_id: int, client: PoliteHttpClient) -> None:
         settings = get_settings()
@@ -102,6 +130,12 @@ class CrawlWorker:
             job = session.get(CrawlJob, job_id)
             if job is None:
                 logger.error("Worker %d: job %d not found in DB", self._worker_id, job_id)
+                return
+            if job.status != "pending":
+                # e.g. reset as stale by the queue and enqueued again meanwhile
+                logger.warning(
+                    "Worker %d: job %d is %s; not processing", self._worker_id, job_id, job.status
+                )
                 return
 
             source = session.get(Source, job.source_id)
@@ -146,7 +180,7 @@ class CrawlWorker:
         # crawl, rather than repeating the same failed lookups for every row.
         locations: dict[tuple[str, str | None, str | None, str], GeoResult | None] = {}
 
-        rejected = deferred = 0
+        rejected = deferred = reversed_dates = 0
         if len(markets) > settings.max_crawl_records:
             raise ValueError("Event count exceeds crawl budget")
         for raw_market in markets:
@@ -158,13 +192,16 @@ class CrawlWorker:
                 rejected += 1
                 continue
             await asyncio.sleep(0)
-            if mdata.end_date < mdata.start_date or exclusion_reason(mdata.name, source_name):
+            if mdata.end_date < mdata.start_date:
+                reversed_dates += 1
+                continue
+            if exclusion_reason(mdata.name, source_name):
                 continue
             lat, lon, uncertain = None, None, False
             if mdata.latitude is not None and mdata.longitude is not None:
                 # Adapter already resolved coordinates (e.g. from a JSON API)
                 lat, lon, uncertain = mdata.latitude, mdata.longitude, False
-            elif stored_coords := _get_trusted_coordinates(mdata):
+            elif stored_coords := await asyncio.to_thread(_get_trusted_coordinates, mdata):
                 # Avoid revalidating coordinates that already passed a prior crawl.
                 lat, lon = stored_coords
             else:
@@ -190,11 +227,13 @@ class CrawlWorker:
                     if result:
                         lat, lon, uncertain = result.latitude, result.longitude, result.uncertain
 
-            ins, upd = _upsert_market(mdata, lat, lon, uncertain, source_name)
+            # SQLite work runs in a thread so API requests are served meanwhile.
+            ins, upd = await asyncio.to_thread(
+                _upsert_market, mdata, lat, lon, uncertain, source_name
+            )
             inserted += ins
             updated += upd
 
-        await self._complete(job_id, len(markets), inserted, updated)
         if deferred:
             logger.info(
                 "Worker %d: %s — geocoding of %d events deferred to the next crawl",
@@ -202,13 +241,26 @@ class CrawlWorker:
                 source_name,
                 deferred,
             )
+        if reversed_dates:
+            logger.warning(
+                "Worker %d: %s — %d events rejected: end date before start date",
+                self._worker_id,
+                source_name,
+                reversed_dates,
+            )
+        rejected += reversed_dates
         if rejected or (isinstance(client, PoliteHttpClient) and client.failures):
+            # Events were stored, so the crawl counts as a success with a warning.
             message = (
                 f"Partial crawl: {rejected} invalid records; upstream requests may have failed"
             )
-            await self._fail(job_id, message)
-            await self._update_source_error(source_id, message)
+            await self._complete(
+                job_id, len(markets), inserted, updated, status="partial", error=message
+            )
+            await self._update_source_success(source_id, warning=message)
+            logger.warning("Worker %d: %s — %s", self._worker_id, source_name, message)
             return
+        await self._complete(job_id, len(markets), inserted, updated)
         await self._update_source_success(source_id)
         logger.info(
             "Worker %d: %s done — %d found, %d inserted, %d updated",
@@ -220,51 +272,93 @@ class CrawlWorker:
         )
 
     async def _fail(self, job_id: int, error: str) -> None:
-        with Session(get_engine()) as session:
-            job = session.get(CrawlJob, job_id)
-            if job:
-                job.status = "failed"
-                job.finished_at = datetime.now(UTC)
-                job.error_message = error[:2000]
-                session.add(job)
-                session.commit()
+        """Best effort: a failing database must not end the worker loop."""
+
+        def record() -> None:
+            with Session(get_engine()) as session:
+                job = session.get(CrawlJob, job_id)
+                if job:
+                    job.status = "failed"
+                    job.finished_at = datetime.now(UTC)
+                    job.error_message = error[:2000]
+                    session.add(job)
+                    session.commit()
+
+        _best_effort(f"record failure of job {job_id}", record)
         logger.error("Job %d failed: %s", job_id, error)
 
-    async def _complete(self, job_id: int, discovered: int, inserted: int, updated: int) -> None:
+    async def _complete(
+        self,
+        job_id: int,
+        discovered: int,
+        inserted: int,
+        updated: int,
+        status: str = "completed",
+        error: str | None = None,
+    ) -> None:
         with Session(get_engine()) as session:
             job = session.get(CrawlJob, job_id)
             if job:
-                job.status = "completed"
+                job.status = status
                 job.finished_at = datetime.now(UTC)
                 job.events_discovered = discovered
                 job.events_inserted = inserted
                 job.events_updated = updated
+                job.error_message = error[:2000] if error else None
                 session.add(job)
                 session.commit()
 
     async def _update_source_error(self, source_id: int | None, error: str) -> None:
         if source_id is None:
             return
-        with Session(get_engine()) as session:
-            src = session.get(Source, source_id)
-            if src:
-                src.last_crawled_at = datetime.now(UTC)
-                src.last_error = error[:2000]
-                session.add(src)
-                session.commit()
 
-    async def _update_source_success(self, source_id: int | None) -> None:
+        def record() -> None:
+            with Session(get_engine()) as session:
+                src = session.get(Source, source_id)
+                if src:
+                    src.last_crawled_at = datetime.now(UTC)
+                    src.last_error = error[:2000]
+                    session.add(src)
+                    session.commit()
+
+        _best_effort(f"record error of source {source_id}", record)
+
+    async def _update_source_success(
+        self, source_id: int | None, warning: str | None = None
+    ) -> None:
+        """Record a (possibly partial) success; *warning* explains a partial crawl."""
         if source_id is None:
             return
+
+        def record() -> None:
+            with Session(get_engine()) as session:
+                src = session.get(Source, source_id)
+                if src:
+                    now = datetime.now(UTC)
+                    src.last_crawled_at = now
+                    src.last_success_at = now
+                    src.last_error = warning[:2000] if warning else None
+                    session.add(src)
+                    session.commit()
+
+        _best_effort(f"record success of source {source_id}", record)
+
+
+def _best_effort(action: str, write: Callable[[], None]) -> None:
+    try:
+        write()
+    except Exception as exc:
+        logger.error("Could not %s (%s)", action, type(exc).__name__)
+
+
+def _job_source_id(job_id: int) -> int | None:
+    try:
         with Session(get_engine()) as session:
-            src = session.get(Source, source_id)
-            if src:
-                now = datetime.now(UTC)
-                src.last_crawled_at = now
-                src.last_success_at = now
-                src.last_error = None
-                session.add(src)
-                session.commit()
+            job = session.get(CrawlJob, job_id)
+            return job.source_id if job else None
+    except Exception as exc:
+        logger.error("Could not look up job %d (%s)", job_id, type(exc).__name__)
+        return None
 
 
 def _build_geo_query(mdata: MarketData) -> str:
@@ -323,9 +417,13 @@ def _upsert_market(
                 existing.source_url == mdata.source_url
             )
             location_changed = same_source and _location_changed(existing, mdata)
+            # Only the source that owns the row may change its dates and program;
+            # another source with different values would flip them every crawl.
+            owner = existing.source_name == source_name
             if same_source and has_stable_event_url(source_name, mdata.source_url):
                 existing.start_date = mdata.start_date
-            existing.end_date = mdata.end_date
+            if owner:
+                existing.end_date = mdata.end_date
             existing.updated_at = now
             # Adopt a corrected spelling that differs only in whitespace.
             if existing.name != mdata.name and _compact(existing.name) == _compact(mdata.name):
@@ -350,7 +448,7 @@ def _upsert_market(
                 existing.latitude = lat
                 existing.longitude = lon
                 existing.geocode_uncertain = uncertain
-            if mdata.program_text:
+            if mdata.program_text and (owner or not existing.program_text):
                 existing.program_text = mdata.program_text
             if mdata.original_text and len(mdata.original_text) > len(existing.original_text or ""):
                 existing.original_text = mdata.original_text

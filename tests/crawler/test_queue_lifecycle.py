@@ -50,8 +50,9 @@ async def test_stop_accounts_for_pending_ids_and_scheduler_interval(monkeypatch)
 
     enqueues = 0
 
-    def enqueue():
+    def enqueue(due_only=False):
         nonlocal enqueues
+        assert due_only  # the scheduler honours each source's own interval
         enqueues += 1
         return 0
 

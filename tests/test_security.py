@@ -375,7 +375,7 @@ def test_invalid_ingested_coordinates_and_urls():
     assert validate_market(MarketData(**values, latitude=0, longitude=0)).latitude == 0
 
 
-def test_duplicate_jobs_and_cooldown(secure_app, monkeypatch):
+def test_duplicate_jobs_and_cooldown(secure_app, monkeypatch, tmp_path):
     from ritterradar.database.engine import get_engine
 
     with Session(get_engine()) as session:
@@ -391,13 +391,21 @@ def test_duplicate_jobs_and_cooldown(secure_app, monkeypatch):
     settings = secure_app[1]
     settings.workers = 1
     settings.offline = False
+    # A manual trigger re-reads the sources file first.
+    settings.sources_file = tmp_path / "sources.yaml"
+    settings.sources_file.write_text(
+        'sources:\n  - name: "Only source"\n    url: "https://source.example"\n'
+        '    adapter: "spectaculum"\n',
+        encoding="utf-8",
+    )
     queue = CrawlQueue(settings)
     # A new runner can have less than 60 seconds of monotonic uptime.
     with monkeypatch.context() as patch:
         patch.setattr("ritterradar.crawler.queue.time.monotonic", lambda: 1.0)
         assert queue.enqueue_all() == 1
         assert queue.enqueue_all() == 0
-    assert queue._enqueue_all() == 0
+        # The still-pending job also coalesces scheduler enqueues.
+        assert queue._enqueue_all() == 0
     with Session(get_engine()) as session:
         assert len(session.exec(select(CrawlJob)).all()) == 1
 

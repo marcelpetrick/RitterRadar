@@ -327,7 +327,12 @@ The app:
 `/health` is a liveness endpoint; `/ready` reports whether the app is ready.
 SQLite, log and lock files are created with restrictive permissions. Only one
 instance can own a database at a time. The configured crawl interval schedules
-re-crawls while the process is running.
+re-crawls while the process is running; each run only re-queues sources whose own
+`crawl_interval_hours` from `config/sources.yaml` (rounded up to whole hours)
+has elapsed. Jobs that outlive the crawl timeout are marked failed
+("Stale job reset") so their source can be crawled again. A crawl that stored
+events but saw invalid records or failed requests ends as `partial`: it counts
+as a success and keeps the warning in the source's last error.
 
 ---
 
@@ -392,7 +397,8 @@ Add a new entry to `config/sources.yaml`:
   enabled: true
 ```
 
-Restart the app.  The generic adapter tries to extract events from HTML tables
+Restart the app or trigger a crawl; both re-read the file, and sources removed
+from it are disabled.  The generic adapter tries to extract events from HTML tables
 automatically.  It works on many sites without any code change.
 
 ### Option B — Write a dedicated adapter
@@ -624,7 +630,7 @@ Key endpoints:
 | `POST` | `/api/markets/{id}/hide` | Toggle market visibility |
 | `GET` | `/api/sources` | List configured crawl sources |
 | `GET` | `/api/crawl/status` | Crawler queue state + recent jobs |
-| `POST` | `/api/crawl/trigger` | Enqueue all enabled sources now |
+| `POST` | `/api/crawl/trigger` | Re-read `config/sources.yaml`, then enqueue all enabled sources now |
 | `GET` | `/api/settings` | Get user settings (home location, etc.) |
 | `PUT` | `/api/settings` | Update user settings |
 | `POST` | `/api/settings/geocode` | Geocode an address from a JSON body |

@@ -115,14 +115,21 @@ sequenceDiagram
 ```
 
 The queue has a configurable maximum depth, coalesces duplicate source jobs,
-and applies a manual-trigger cooldown. A periodic scheduler uses the configured
-crawl interval. `RITTERRADAR_WORKERS=0` disables crawl workers. The HTTP client
+and applies a manual-trigger cooldown. A manual trigger first re-reads
+`sources.yaml`; seeding disables sources no longer listed there. A periodic
+scheduler runs at the configured crawl interval and re-queues only sources whose
+own `crawl_interval_hours` has elapsed. Pending or running jobs that outlive the
+crawl deadline are failed as stale so their source is not blocked forever. `RITTERRADAR_WORKERS=0` disables crawl workers. The HTTP client
 validates each initial and redirect destination against the source host policy,
 resolves and pins public IP addresses for the connection, keeps TLS verification
 enabled, and enforces redirect, response-byte, request and overall crawl time
-bounds. The worker validates adapter records and records failures as failed or
-partial jobs instead of silently reporting success. Shutdown cancels workers
-and recovers unfinished jobs.
+bounds. The worker validates adapter records (including date ranges that end
+before they start) and records failures as failed or partial jobs instead of
+silently reporting success; a partial job still advances the source's last
+success time. Job bookkeeping is best effort, a worker that dies unexpectedly is
+restarted, and per-record database work runs in a thread so API requests are
+served during large crawls. Shutdown cancels workers and recovers unfinished
+jobs.
 
 An exclusive lock beside the database prevents two application processes from
 sharing the same SQLite file and queue. A stale lock is released by the
