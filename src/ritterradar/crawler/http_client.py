@@ -22,12 +22,6 @@ _TIMEOUT = 30.0
 _USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0"
 
 
-def _domain_root(host: str) -> str:
-    """Legacy display helper; never used for authorization."""
-    parts = host.lower().rstrip(".").split(".")
-    return ".".join(parts[-2:]) if len(parts) >= 2 else host
-
-
 class PoliteHttpClient:
     """Request budget is scoped to one crawl via ``for_source``.
 

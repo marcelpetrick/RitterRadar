@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 import ritterradar.crawler.http_client as http_client
-from ritterradar.crawler.http_client import PoliteHttpClient, _domain_root, make_client
+from ritterradar.crawler.http_client import PoliteHttpClient, make_client
 
 Handler = Callable[[httpx.Request], httpx.Response]
 
@@ -21,12 +21,6 @@ def _no_backoff(monkeypatch):
 def _polite(handler: Handler, **kwargs) -> tuple[httpx.AsyncClient, PoliteHttpClient]:
     raw = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return raw, PoliteHttpClient(raw, min_delay=0, max_delay=0, **kwargs)
-
-
-def test_domain_root():
-    assert _domain_root("www.sedo.com") == "sedo.com"
-    assert _domain_root("SUB.Example.DE.") == "example.de"
-    assert _domain_root("localhost") == "localhost"
 
 
 async def test_get_sends_browser_user_agent():
