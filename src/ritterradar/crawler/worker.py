@@ -249,7 +249,6 @@ class CrawlWorker:
                 source_name,
                 reversed_dates,
             )
-        rejected += reversed_dates
         if rejected or (isinstance(client, PoliteHttpClient) and client.failures):
             # Events were stored, so the crawl counts as a success with a warning.
             message = (

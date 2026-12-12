@@ -128,10 +128,11 @@ async def test_invalid_records_and_excluded_events_are_reported_as_partial(
     job = session.get(CrawlJob, job_id)
     source = session.get(Source, source_id)
     assert job is not None and source is not None
-    # The broken record and the reversed date range are both counted as rejected.
+    # The broken record makes the crawl partial. A reversed date range is an
+    # upstream data error: it is skipped and logged but does not count.
     assert job.status == "partial"
     assert job.events_discovered == 3
-    assert job.error_message.startswith("Partial crawl: 2 invalid records")
+    assert job.error_message.startswith("Partial crawl: 1 invalid records")
     assert source.last_error == job.error_message
     assert source.last_success_at is not None
     assert (
