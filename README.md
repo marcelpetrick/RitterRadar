@@ -265,11 +265,11 @@ Key settings:
 | `RITTERRADAR_SOURCES_FILE` | `config/sources.yaml` | Crawl source list |
 | `RITTERRADAR_WORKERS` | `3` | Parallel crawler workers |
 | `RITTERRADAR_GEOCODER_EMAIL` | `ritterradar@localhost` | Contact in the Nominatim user-agent; set a valid address for geocoding |
-| `RITTERRADAR_HOST` | `127.0.0.1` | Bind address |
+| `RITTERRADAR_HOST` | `127.0.0.1` | Bind address; anything other than loopback (`127.0.0.0/8`, `::1`, `localhost`) requires `RITTERRADAR_AUTH_TOKEN` or the app refuses to start |
 | `RITTERRADAR_PORT` | `8000` | HTTP port |
 | `RITTERRADAR_LOG_LEVEL` | `INFO` | Log level |
 | `RITTERRADAR_AUTH_TOKEN` | unset | Not needed for loopback (native or the host-network container); required for network clients; at least 32 characters; empty means unset |
-| `RITTERRADAR_ALLOWED_HOSTS` | `127.0.0.1`, `localhost`, `::1` | JSON list of accepted Host names; include any custom deployment host |
+| `RITTERRADAR_ALLOWED_HOSTS` | `127.0.0.1`, `localhost`, `::1` | JSON list of accepted Host names; include any custom deployment host. A non-loopback name (for example behind a same-host reverse proxy) requires `RITTERRADAR_AUTH_TOKEN` or the app refuses to start |
 | `RITTERRADAR_OFFLINE` | `false` | Disable outbound crawling/geocoding and external map tiles |
 | `RITTERRADAR_REQUEST_LIMIT` | `120` | Per-process request budget per 10 seconds |
 | `RITTERRADAR_REQUEST_CONCURRENCY` | `16` | Maximum concurrent HTTP requests |
@@ -282,7 +282,9 @@ Key settings:
 
 The app defaults to loopback and accepts only configured Host values. Requests
 from non-loopback clients require `RITTERRADAR_AUTH_TOKEN`; the token is never
-embedded into the page. Mutating browser requests also require the same-origin
+embedded into the page. Because a reverse proxy on the same machine connects
+from loopback, startup fails unless a token is set whenever the bind address or
+any allowed Host is not loopback. Mutating browser requests also require the same-origin
 request marker. Use HTTPS when exposing the service beyond a trusted local
 machine. The app applies request limits and security response headers.
 
@@ -464,6 +466,11 @@ This deletes the SQLite file and recreates the schema.  All markets and crawl
 history are lost.
 
 ### Apply migrations (after upgrading)
+
+The app applies Alembic migrations at startup (`alembic.ini` and `alembic/`
+are looked up in the working directory, then in the source checkout). Databases
+created by earlier releases without migration history are stamped with the
+initial revision first. To migrate without starting the app:
 
 ```bash
 alembic upgrade head

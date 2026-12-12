@@ -22,7 +22,9 @@ graph LR
 The native server binds to `127.0.0.1` by default. It validates the request
 Host against `RITTERRADAR_ALLOWED_HOSTS`. Non-loopback clients need a configured
 `RITTERRADAR_AUTH_TOKEN` of at least 32 characters and authenticate with HTTP
-Basic (`ritterradar` as username, token as password) or a Bearer token. The
+Basic (`ritterradar` as username, token as password) or a Bearer token.
+Startup refuses a non-loopback bind address or allowed Host without a token,
+because a same-host reverse proxy reaches the app from loopback. The
 token is not placed in HTML or browser JavaScript. Unsafe browser requests also
 need the app's same-origin request marker and are rejected for a foreign Origin
 or cross-site Fetch Metadata. Use HTTPS when a trusted reverse proxy exposes the
@@ -127,8 +129,13 @@ sharing the same SQLite file and queue. A stale lock is released by the
 operating system when its process exits; startup recovers unfinished jobs.
 
 SQLite contains the `source`, `crawl_job`, `market`, `user_settings`, and
-`geocoding_cache` tables. Alembic migrations manage schema changes. Market
-queries are capped and paginated, and the response reports the result count.
+`geocoding_cache` tables. Alembic migrations manage schema changes and run at
+startup; a database created without migration history is stamped with the
+initial revision first. File databases use WAL journaling, `synchronous=NORMAL`
+and a 5 s busy timeout. Write endpoints commit before responding and report a
+busy database as HTTP 503. Market date, type and visibility filters run in SQL;
+the row cap applies to the filtered result, which is paginated, and the
+response reports the result count.
 Settings use bounded finite coordinates and radius/month fields; a home point
 can be cleared, which also clears geocoding history through the privacy API.
 

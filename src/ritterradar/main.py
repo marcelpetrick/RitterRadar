@@ -19,6 +19,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from sqlmodel import Session, text
 
 from ritterradar.api.crawl import router as crawl_router
@@ -27,7 +28,8 @@ from ritterradar.api.settings import router as settings_router
 from ritterradar.api.sources import router as sources_router
 from ritterradar.config import get_settings
 from ritterradar.crawler.queue import CrawlQueue
-from ritterradar.database.engine import create_tables, get_engine
+from ritterradar.database.engine import get_engine
+from ritterradar.database.migrations import prepare_schema
 from ritterradar.runtime import InstanceLock, private_file
 from ritterradar.security import PrivateAccessLog, SecurityMiddleware
 
@@ -66,7 +68,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         _configure_logging()
         logger.info("RitterRadar starting up… version=%s", _VERSION)
-        create_tables()
+        prepare_schema()
         private_file(settings.db_path)
         queue = CrawlQueue(settings)
         app.state.crawl_queue = queue
@@ -156,7 +158,12 @@ def run() -> None:
     """Entry point for the `ritterradar` console script."""
     import uvicorn
 
-    settings = get_settings()
+    try:
+        settings = get_settings()
+    except ValidationError as exc:
+        # Report only the messages: input values may contain the token.
+        problems = "\n".join(f"  - {error['msg']}" for error in exc.errors(include_input=False))
+        raise SystemExit(f"Invalid RitterRadar configuration:\n{problems}") from None
     uvicorn.run(
         "ritterradar.main:app",
         host=settings.host,

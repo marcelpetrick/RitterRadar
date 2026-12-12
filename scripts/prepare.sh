@@ -62,7 +62,9 @@ echo "✓  data/ directory ready."
 
 # ── Step 5: database migration ───────────────────────────────────────
 echo "→  Running database migrations ..."
-"${VENV}/bin/alembic" upgrade head
+# Same code path as application startup: also stamps databases that older
+# releases created without migration history before upgrading them.
+"${PY}" -c "from ritterradar.database.migrations import prepare_schema; prepare_schema()"
 echo "✓  Database schema up to date."
 
 # ── Step 6: banner ───────────────────────────────────────────────────

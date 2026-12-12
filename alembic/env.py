@@ -10,12 +10,15 @@ from sqlmodel import SQLModel
 
 # Import all models so they register with SQLAlchemy metadata
 import ritterradar.models  # noqa: F401
-
 from ritterradar.config import get_settings
 
 config = context.config
 
-if config.config_file_name is not None:
+# The application passes its engine when it migrates at startup; it keeps its
+# own logging configuration and SQLite pragmas then.
+app_engine = config.attributes.get("engine")
+
+if config.config_file_name is not None and app_engine is None:
     fileConfig(config.config_file_name)
 
 target_metadata = SQLModel.metadata
@@ -39,6 +42,12 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    if app_engine is not None:
+        with app_engine.begin() as connection:
+            context.configure(connection=connection, target_metadata=target_metadata)
+            with context.begin_transaction():
+                context.run_migrations()
+        return
     configuration = config.get_section(config.config_ini_section) or {}
     configuration["sqlalchemy.url"] = get_url()
     connectable = engine_from_config(

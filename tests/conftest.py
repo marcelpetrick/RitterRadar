@@ -11,7 +11,8 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 # Point config away from any real file before app code loads
-os.environ["RITTERRADAR_ALLOWED_HOSTS"] = '["testserver", "127.0.0.1", "localhost"]'
+# Only loopback Host names: without a token, Settings refuses anything else.
+os.environ["RITTERRADAR_ALLOWED_HOSTS"] = '["127.0.0.1", "localhost"]'
 os.environ["RITTERRADAR_REQUEST_LIMIT"] = "10000"
 os.environ.setdefault("RITTERRADAR_DB_PATH", ":memory:")
 os.environ.setdefault("RITTERRADAR_SOURCES_FILE", "config/sources.yaml")
@@ -62,6 +63,7 @@ def client(test_engine) -> Generator[TestClient, None, None]:
 
     with TestClient(
         app,
+        base_url="http://localhost",
         raise_server_exceptions=False,
         client=("127.0.0.1", 50000),
         headers={"X-RitterRadar-Request": "1"},

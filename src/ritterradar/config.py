@@ -7,10 +7,12 @@
 # (at your option) any later version.
 """Application-wide configuration via pydantic-settings."""
 
+import ipaddress
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,6 +54,42 @@ class Settings(BaseSettings):
         if token is not None and len(token.get_secret_value()) < 32:
             raise ValueError("RITTERRADAR_AUTH_TOKEN must contain at least 32 characters")
         return token
+
+    @model_validator(mode="after")
+    def require_token_beyond_loopback(self) -> Self:
+        """Refuse network exposure without authentication.
+
+        The request middleware lets loopback peers in without a token. A
+        same-host reverse proxy also connects from loopback, so accepting a
+        public Host name or binding a public address without a token would
+        expose the whole API unauthenticated.
+        """
+        if self.auth_token is not None:
+            return self
+        exposed = [name for name in self.allowed_hosts if not is_loopback_name(name)]
+        if not is_loopback_name(self.host):
+            raise ValueError(
+                f"RITTERRADAR_HOST={self.host!r} is not a loopback address; "
+                "set RITTERRADAR_AUTH_TOKEN (32+ characters) before binding to the network"
+            )
+        if exposed:
+            raise ValueError(
+                f"RITTERRADAR_ALLOWED_HOSTS contains non-loopback host(s) {exposed!r}; "
+                "set RITTERRADAR_AUTH_TOKEN (32+ characters) before accepting them, "
+                "because a same-host reverse proxy reaches the app from loopback"
+            )
+        return self
+
+
+def is_loopback_name(value: str) -> bool:
+    """Return True for localhost, 127.0.0.0/8 and ::1 (brackets allowed)."""
+    name = value.strip().removeprefix("[").removesuffix("]")
+    if name.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
 
 
 @lru_cache(maxsize=1)
