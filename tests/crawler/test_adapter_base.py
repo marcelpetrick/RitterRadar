@@ -24,13 +24,13 @@ def test_market_data_defaults():
 
 def test_registry_lists_all_adapters():
     adapters = list_adapters()
-    assert "mittelalterfeste" in adapters
     assert "generic_table" in adapters
     assert "spectaculum" in adapters
-    assert "schwerttanz" in adapters
-    assert "ritterschaft" in adapters
-    assert "mittelaltermarkt" in adapters
+    assert "eventgilde" in adapters
     assert "fyndling" in adapters
+    # Adapters for sites that went offline were removed.
+    removed = {"mittelalterfeste", "schwerttanz", "ritterschaft", "mittelaltermarkt"}
+    assert not removed & set(adapters)
     assert "mittelaltermarkt_info" in adapters
 
 

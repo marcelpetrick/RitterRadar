@@ -101,35 +101,6 @@ sources:
     enabled: true
     crawl_interval_hours: 24
 
-  # ── DISABLED — investigate before re-enabling ─────────────────────────
-
-  # mittelalterfeste.de — domain expired, now parked on Sedo (sedo.com).
-  # Redirect: GET /termine → 303 → sedo.com/search/details/?domain=…
-  - name: "Mittelalterfeste.de"
-    url: "https://www.mittelalterfeste.de/termine"
-    adapter: "mittelalterfeste"
-    enabled: false
-
-  # schwerttanz.de — Schwerttanz Traunstein (folk dance club, not a market
-  # calendar). TLS cert issued for "hypenat-casa-25.netboot.nethost.cz".
-  - name: "Schwerttanz Marktkalender"
-    url: "https://www.schwerttanz.de/marktkalender"
-    adapter: "schwerttanz"
-    enabled: false
-
-  # ritterschaft.de — domain resolves to unrelated droids.de host content.
-  # TLS cert issued for "mx01.droids.de".
-  - name: "Ritterschaft.de"
-    url: "https://www.ritterschaft.de/termine"
-    adapter: "ritterschaft"
-    enabled: false
-
-  # mittelaltermarkt.com — domain listed for sale (JS spinner, no content).
-  - name: "Mittelaltermarkt.com"
-    url: "https://www.mittelaltermarkt.com/marktkalender"
-    adapter: "mittelaltermarkt"
-    enabled: false
-
 # --- Add your own sources below ---
 # To add a new source:
 #   1. Copy one of the active entries above.

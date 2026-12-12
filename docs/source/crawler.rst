@@ -40,17 +40,8 @@ Built-in Adapters
 .. automodule:: ritterradar.crawler.adapters.generic_table
    :members:
 
-.. automodule:: ritterradar.crawler.adapters.mittelalterfeste
-   :members:
-
 .. automodule:: ritterradar.crawler.adapters.spectaculum
    :members:
 
-.. automodule:: ritterradar.crawler.adapters.schwerttanz
-   :members:
-
-.. automodule:: ritterradar.crawler.adapters.ritterschaft
-   :members:
-
-.. automodule:: ritterradar.crawler.adapters.mittelaltermarkt
+.. automodule:: ritterradar.crawler.adapters.eventgilde
    :members:
