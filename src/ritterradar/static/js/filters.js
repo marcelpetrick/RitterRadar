@@ -1,4 +1,4 @@
-import { apiFetch, safeWebUrl } from './security.js';
+import { apiFetch, httpErrorMessage } from './security.js';
 /**
  * RitterRadar — Filter controls and market data fetching
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -157,6 +157,10 @@ async function geocodeHome(query) {
 
   try {
     const r = await apiFetch('/api/settings/geocode', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({q: query})});
+    if (!r.ok) {
+      showHomeError(statusEl, `Ortssuche fehlgeschlagen: ${httpErrorMessage(r.status)}`);
+      return;
+    }
     const data = await r.json();
     if (!data.found) {
       statusEl?.classList.add('err');
@@ -164,12 +168,9 @@ async function geocodeHome(query) {
       _log('warn', `Ort nicht gefunden: „${query}"`);
       return;
     }
-    homeCoords = { lat: data.latitude, lon: data.longitude };
-    setHomePin(data.latitude, data.longitude, data.display_name);
-    flyTo(data.latitude, data.longitude);
-
-    // Save to settings
-    await apiFetch('/api/settings', {
+    // Persist first: a location the server rejected must not filter the map,
+    // because it would silently disappear on the next reload.
+    const saved = await apiFetch('/api/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -178,6 +179,13 @@ async function geocodeHome(query) {
         home_label: data.display_name,
       }),
     });
+    if (!saved.ok) {
+      showHomeError(statusEl, `Heimatort konnte nicht gespeichert werden: ${httpErrorMessage(saved.status)}`);
+      return;
+    }
+    homeCoords = { lat: data.latitude, lon: data.longitude };
+    setHomePin(data.latitude, data.longitude, data.display_name);
+    flyTo(data.latitude, data.longitude);
 
     if (data.uncertain) {
       statusEl?.classList.add('ok');
@@ -194,6 +202,13 @@ async function geocodeHome(query) {
     statusEl && (statusEl.textContent = 'Fehler bei der Suche.');
     _log('error', `Geocoding fehlgeschlagen: ${err.message}`);
   }
+}
+
+function showHomeError(statusEl, message) {
+  statusEl?.classList.remove('hidden', 'ok');
+  statusEl?.classList.add('err');
+  if (statusEl) statusEl.textContent = message;
+  _log('error', message);
 }
 
 // ── Wire up events ──────────────────────────────────────────
@@ -239,6 +254,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 document.getElementById('clear-home')?.addEventListener('click', async () => {
-  const response = await apiFetch('/api/settings/history', {method: 'DELETE'});
-  if (response.ok) window.location.reload();
+  const statusEl = document.getElementById('home-status');
+  try {
+    const response = await apiFetch('/api/settings/history', {method: 'DELETE'});
+    if (response.ok) { window.location.reload(); return; }
+    showHomeError(statusEl, `Löschen fehlgeschlagen: ${httpErrorMessage(response.status)}`);
+  } catch (err) {
+    showHomeError(statusEl, `Löschen fehlgeschlagen: ${err.message}`);
+  }
 });

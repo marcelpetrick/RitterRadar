@@ -163,8 +163,160 @@ def check_browser(base_url: str) -> None:
             expect(page.locator("#detail-panel")).to_be_visible()
             expect(page.locator("#detail-panel")).to_contain_text("Wikingerfest am See")
             assert not errors, errors
+            check_rejected_requests_and_crawler_log(browser, base_url)
         finally:
             browser.close()
+
+
+def _job(job_id: int, source: str, status: str, **extra: object) -> dict[str, object]:
+    return {
+        "id": job_id,
+        "source_name": source,
+        "status": status,
+        "started_at": None,
+        "finished_at": None,
+        "events_discovered": 3,
+        "events_inserted": 1,
+        "error_message": None,
+        **extra,
+    }
+
+
+def check_rejected_requests_and_crawler_log(browser, base_url: str) -> None:
+    """Rejected writes must be reported; crawler logs must follow job ids."""
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    # The backend counts only the latest jobs, so a full window keeps
+    # "completed" constant while new jobs keep finishing.
+    old_jobs = [_job(i, f"Alt {i}", "completed") for i in range(100, 80, -1)]
+    status: dict[str, object] = {"completed": 100, "failed": 0, "recent_jobs": old_jobs}
+    geocode_status = {"code": 429}
+    market_requests: list[str] = []
+
+    def route_request(route):
+        request = route.request
+        url = request.url
+        path = url.removeprefix(base_url).split("?")[0]
+        if path == "/api/markets":
+            market_requests.append(url)
+        if path == "/api/crawl/status":
+            route.fulfill(json=status)
+        elif path == "/api/crawl/geo-progress":
+            route.fulfill(json={"total": 0, "geocoded": 0, "pending": 0})
+        elif path == "/api/crawl/trigger":
+            route.fulfill(status=429, json={"detail": "Too many requests"})
+        elif path == "/api/settings/geocode":
+            if geocode_status["code"] != 200:
+                route.fulfill(status=geocode_status["code"], json={"detail": "limited"})
+            else:
+                route.fulfill(
+                    json={
+                        "found": True,
+                        "latitude": 48.0,
+                        "longitude": 11.0,
+                        "display_name": "Abgelehnter Ort",
+                        "uncertain": False,
+                    }
+                )
+        elif (
+            (path == "/api/settings" and request.method == "PUT")
+            or path == "/api/settings/history"
+            or (path.startswith("/api/markets/") and path.endswith("/hide"))
+        ):
+            route.fulfill(status=403, json={"detail": "Forbidden"})
+        elif url.startswith(base_url + "/"):
+            route.continue_()
+        else:
+            route.abort()
+
+    try:
+        page.route("**/*", route_request)
+        page.clock.install(time=datetime(2026, 9, 20, 12, tzinfo=UTC))
+        page.goto(base_url, wait_until="domcontentloaded")
+        log = page.locator("#log-list")
+        expect(page.locator("#status-completed")).to_have_text("100 fertig")
+        expect(page.locator("#status-partial")).to_have_text("0 teilweise")
+
+        # New jobs finish while the completed count stays at 100. Jobs seen
+        # while still queued or running (103, 104) are logged once they
+        # finish; jobs above the highest id seen (105, 106) are new as well.
+        status["recent_jobs"] = [
+            _job(104, "Laeuft noch", "running"),
+            _job(103, "Teilquelle", "pending"),
+            *old_jobs[:18],
+        ]
+        page.clock.run_for(4_100)
+        expect(page.locator("#status-running")).to_have_text("0 läuft")
+        status.update(
+            completed=100,
+            partial=1,
+            failed=1,
+            recent_jobs=[
+                _job(106, "Neue Quelle", "completed"),
+                _job(105, "Leere Quelle", "skipped"),
+                _job(104, "Laeuft noch", "failed", error_message="Zeitlimit"),
+                _job(103, "Teilquelle", "partial", error_message="2 Anfragen fehlgeschlagen"),
+                *old_jobs[:16],
+            ],
+        )
+        page.clock.run_for(4_100)
+        expect(log).to_contain_text("Crawler fertig: Neue Quelle — 3 Funde, 1 neu")
+        expect(log).to_contain_text("Crawler teilweise fertig: Teilquelle")
+        expect(log).to_contain_text("Crawler-Fehler: Laeuft noch — Zeitlimit")
+        expect(log).not_to_contain_text("Crawler fertig: Alt")
+        expect(page.locator("#status-partial")).to_have_text("1 teilweise")
+        partial = page.locator(".job-status.partial")
+        expect(partial).to_have_text("Teilweise")
+        assert partial.evaluate("el => getComputedStyle(el).color") == "rgb(224, 160, 48)"
+        expect(page.locator(".job-status.failed")).to_have_text("Fehler")
+        # Repeated polls of the same jobs do not log them again.
+        page.clock.run_for(4_100)
+        assert page.locator(".log-msg", has_text="Neue Quelle").count() == 1
+
+        # A missing "partial" key from an older backend counts as zero.
+        status.pop("partial")
+        page.clock.run_for(4_100)
+        expect(page.locator("#status-partial")).to_have_text("0 teilweise")
+
+        home_status = page.locator("#home-status")
+        page.locator("#home-input").fill("Abgelehnter Ort")
+        page.locator("#btn-geocode").click()
+        expect(home_status).to_have_text(
+            "Ortssuche fehlgeschlagen: Zu viele Anfragen, bitte später erneut versuchen (HTTP 429)"
+        )
+        geocode_status["code"] = 200
+        page.locator("#btn-geocode").click()
+        expect(home_status).to_have_text(
+            "Heimatort konnte nicht gespeichert werden: Zugriff verweigert (HTTP 403)"
+        )
+        expect(home_status).to_have_class("home-status err")
+        expect(log).not_to_contain_text("Heimatort gesetzt")
+        page.locator("#btn-apply").click()
+        expect(log).to_contain_text("Filter angewendet")
+        page.wait_for_timeout(200)
+        assert market_requests, "the map must still load markets"
+        assert not any("lat=" in url for url in market_requests), market_requests
+
+        page.locator("#btn-trigger-crawl").click()
+        expect(log).to_contain_text(
+            "Crawl konnte nicht gestartet werden: Zu viele Anfragen, bitte später erneut "
+            "versuchen (HTTP 429)"
+        )
+
+        page.locator("#clear-home").click()
+        expect(home_status).to_have_text("Löschen fehlgeschlagen: Zugriff verweigert (HTTP 403)")
+
+        page.evaluate("""() => window.dispatchEvent(new CustomEvent('market-selected', {
+            detail: { id: 1, name: 'Ausblendtest', market_type: 'medieval',
+                start_date: '2026-09-19', end_date: '2026-09-20', hidden: false,
+                source_name: 'Fixture', source_url: 'https://example.invalid/1' } }))""")
+        page.locator("#btn-hide-market").click()
+        expect(log).to_contain_text("Ausblenden fehlgeschlagen: Zugriff verweigert (HTTP 403)")
+        expect(page.locator("#btn-hide-market")).to_contain_text("Ausblenden")
+        assert not errors, errors
+    finally:
+        page.close()
 
 
 def main() -> None:
@@ -227,7 +379,10 @@ def main() -> None:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
-    print("Browser regression tests passed (month overlap, scope, duplicates, category filters).")
+    print(
+        "Browser regression tests passed (month overlap, scope, duplicates, category filters, "
+        "rejected requests, crawler job log)."
+    )
 
 
 if __name__ == "__main__":

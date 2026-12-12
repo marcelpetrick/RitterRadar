@@ -1,4 +1,4 @@
-import { apiFetch, safeWebUrl } from './security.js';
+import { apiFetch, httpErrorMessage, safeWebUrl } from './security.js';
 /**
  * RitterRadar — Market detail side panel
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -128,6 +128,8 @@ function renderDetail(market) {
         btn.textContent    = hidden ? '👁 Einblenden' : '🚫 Ausblenden';
         appLog('info', hidden ? 'Markt ausgeblendet' : 'Markt wieder eingeblendet');
         window.dispatchEvent(new CustomEvent('markets-refresh'));
+      } else {
+        appLog('error', `Ausblenden fehlgeschlagen: ${httpErrorMessage(r.status)}`);
       }
     } catch (err) {
       appLog('error', `Ausblenden fehlgeschlagen: ${err.message}`);
