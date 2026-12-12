@@ -7,12 +7,10 @@
 # (at your option) any later version.
 """Crawl API — queue status and manual trigger."""
 
-from typing import Annotated
+from fastapi import APIRouter, Request
+from sqlmodel import func, select
 
-from fastapi import APIRouter, Depends, Request
-from sqlmodel import Session, func, select
-
-from ritterradar.database.session import get_session
+from ritterradar.database.session import SessionDep
 from ritterradar.models.market import Market
 
 router = APIRouter(prefix="/api/crawl", tags=["crawl"])
@@ -29,7 +27,7 @@ async def crawl_status(request: Request) -> dict[str, object]:
 
 @router.get("/geo-progress")
 async def geo_progress(
-    session: Annotated[Session, Depends(get_session)],
+    session: SessionDep,
 ) -> dict[str, int]:
     """Return how many markets have / lack geocoordinates."""
     total = session.exec(select(func.count()).select_from(Market)).one() or 0

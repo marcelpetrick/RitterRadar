@@ -8,13 +8,13 @@
 """Sources API — list configured crawl sources and their status."""
 
 from datetime import datetime
-from typing import Annotated, Any, cast
+from typing import Any, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from pydantic import BaseModel
-from sqlmodel import Session, select
+from sqlmodel import select
 
-from ritterradar.database.session import get_session
+from ritterradar.database.session import SessionDep
 from ritterradar.models.source import Source
 
 router = APIRouter(prefix="/api/sources", tags=["sources"])
@@ -33,7 +33,7 @@ class SourceOut(BaseModel):
 
 @router.get("", response_model=list[SourceOut])
 async def list_sources(
-    session: Annotated[Session, Depends(get_session)],
+    session: SessionDep,
 ) -> list[SourceOut]:
     """Return all configured sources with their last crawl status."""
     sources = session.exec(select(Source).order_by(cast(Any, Source.name))).all()

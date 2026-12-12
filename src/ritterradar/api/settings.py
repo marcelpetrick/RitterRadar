@@ -7,14 +7,12 @@
 # (at your option) any later version.
 """Settings API — user profile (home location, filter defaults)."""
 
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlmodel import Session, delete
 
 from ritterradar.config import get_settings
-from ritterradar.database.session import get_session
+from ritterradar.database.session import SessionDep, commit
 from ritterradar.geocoding.nominatim import geocode
 from ritterradar.models.geocoding_cache import GeocodingCache
 from ritterradar.models.user_settings import UserSettings
@@ -68,7 +66,7 @@ def _get_or_create(session: Session) -> UserSettings:
 
 @router.get("", response_model=SettingsOut)
 async def get_user_settings(
-    session: Annotated[Session, Depends(get_session)],
+    session: SessionDep,
 ) -> SettingsOut:
     """Return the current user settings."""
     row = _get_or_create(session)
@@ -85,7 +83,7 @@ async def get_user_settings(
 @router.put("", response_model=SettingsOut)
 async def update_user_settings(
     body: SettingsIn,
-    session: Annotated[Session, Depends(get_session)],
+    session: SessionDep,
 ) -> SettingsOut:
     """Update user settings (partial update — only provided fields change)."""
     row = _get_or_create(session)
@@ -101,6 +99,7 @@ async def update_user_settings(
     for key, value in validated.model_dump().items():
         setattr(row, key, value)
     session.add(row)
+    commit(session)
     return SettingsOut(
         home_latitude=row.home_latitude,
         home_longitude=row.home_longitude,
@@ -135,11 +134,12 @@ async def geocode_query(
 
 
 @router.delete("/history")
-def clear_private_settings(session: Annotated[Session, Depends(get_session)]) -> dict[str, bool]:
+def clear_private_settings(session: SessionDep) -> dict[str, bool]:
     """Clear saved home and all geocoding history; retain event records."""
     row = _get_or_create(session)
     row.home_latitude = row.home_longitude = None
     row.home_label = None
     session.add(row)
     session.exec(delete(GeocodingCache))
+    commit(session)
     return {"cleared": True}
