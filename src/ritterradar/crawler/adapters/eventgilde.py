@@ -13,7 +13,8 @@ Page URLs:
     page also lists the remaining dates of the current year)
 
 Payload: ``<script type="application/json" id="__NUXT_DATA__">`` holds a flat
-devalue array where objects reference their values by array index:
+devalue array where objects reference their values by array index::
+
     data["jahr-events-2027"].events = [
       {"slug": "...", "title": "...", "category": "market", "subgenre": null,
        "dates": [{"status": "EventScheduled",
@@ -23,6 +24,7 @@ devalue array where objects reference their values by array index:
                                            "postalCode": "12345",
                                            "addressRegion": "Hessen"},
                                "geo": {"latitude": 50.1, "longitude": 8.6}}}]}]
+
 Multi-day events are usually split into one date entry per day; consecutive
 days at the same place are merged into one record. Cancelled dates are skipped.
 Event URLs (/event/{slug}) stay the same when an event's dates change.
