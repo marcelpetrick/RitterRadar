@@ -88,6 +88,14 @@ def test_legacy_create_all_database_is_stamped_and_keeps_data(file_engine):
         assert [m.name for m in session.exec(select(Market)).all()] == ["Legacy"]
 
 
+def test_current_schema_without_revision_upgrades_cleanly(file_engine):
+    SQLModel.metadata.create_all(file_engine)
+
+    migrations.upgrade_database(file_engine, migrations.find_alembic_ini())
+
+    assert _revision(file_engine) == _head(file_engine)
+
+
 def test_migrated_database_upgrade_is_idempotent(file_engine):
     ini = migrations.find_alembic_ini()
     migrations.upgrade_database(file_engine, ini)

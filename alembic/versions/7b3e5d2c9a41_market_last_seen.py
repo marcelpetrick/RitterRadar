@@ -19,12 +19,20 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Databases stamped at the baseline may already have been created from the
+    # current models (create_all), so add only what is missing.
+    inspector = sa.inspect(op.get_bind())
+    columns = {column["name"] for column in inspector.get_columns("market")}
+    indexes = {index["name"] for index in inspector.get_indexes("market")}
     with op.batch_alter_table("market") as batch:
-        batch.add_column(sa.Column("last_seen_at", sa.DateTime(), nullable=True))
-        batch.add_column(
-            sa.Column("withdrawn", sa.Boolean(), nullable=False, server_default=sa.false())
-        )
-        batch.create_index("ix_market_withdrawn", ["withdrawn"])
+        if "last_seen_at" not in columns:
+            batch.add_column(sa.Column("last_seen_at", sa.DateTime(), nullable=True))
+        if "withdrawn" not in columns:
+            batch.add_column(
+                sa.Column("withdrawn", sa.Boolean(), nullable=False, server_default=sa.false())
+            )
+        if "ix_market_withdrawn" not in indexes:
+            batch.create_index("ix_market_withdrawn", ["withdrawn"])
 
 
 def downgrade() -> None:
