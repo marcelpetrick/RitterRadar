@@ -25,6 +25,12 @@ _EVENT = "https://www.eventgilde.com/event"
 Y = date.today().year
 
 
+@pytest.fixture(autouse=True)
+def _mid_year(monkeypatch):
+    # Pin "today" to June so both year pages are fetched whatever the real date.
+    monkeypatch.setattr(eventgilde, "_today", lambda: date(Y, 6, 15))
+
+
 def _url(year: int) -> str:
     return f"https://www.eventgilde.com/mittelaltermaerkte/{year}"
 
@@ -286,3 +292,22 @@ def test_adapter_is_registered():
 )
 def test_event_pages_are_stable_identities(source, url, stable):
     assert has_stable_event_url(source, url) is stable
+
+
+async def test_december_crawl_reads_only_the_next_year_page(monkeypatch):
+    monkeypatch.setattr(eventgilde, "_today", lambda: date(Y, 12, 12))
+    page = year_page(
+        [event("winter", "Wintermarkt", "market", [when(f"{Y}-12-20T11:00:00+01:00")])], Y + 1
+    )
+    client = FakeClient({_url(Y + 1): page})
+
+    results = await eventgilde.EventGildeAdapter().crawl(client)  # type: ignore[arg-type]
+
+    assert [r.start_date for r in results] == [date(Y, 12, 20)]
+    assert _url(Y) not in client.requested
+    assert eventgilde._today() == date(Y, 12, 12)
+
+
+def test_today_defaults_to_the_real_date(monkeypatch):
+    monkeypatch.undo()
+    assert eventgilde._today() == date.today()

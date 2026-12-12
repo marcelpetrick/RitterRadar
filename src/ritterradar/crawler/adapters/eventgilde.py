@@ -55,6 +55,11 @@ _BASE = "https://www.eventgilde.com"
 _YEAR_URL = _BASE + "/mittelaltermaerkte/{year}"
 _EVENT_URL = _BASE + "/event/{slug}"
 
+
+def _today() -> date:
+    return date.today()
+
+
 #: Year pages fetched per crawl: the current and the next year.
 YEARS_AHEAD = 2
 
@@ -296,8 +301,12 @@ class EventGildeAdapter(AbstractCrawlerAdapter):
 
     async def crawl(self, client: PoliteHttpClient) -> list[MarketData]:
         settings = get_settings()
-        this_year = date.today().year
-        years = range(this_year, this_year + min(YEARS_AHEAD, settings.max_crawl_pages))
+        today = _today()
+        this_year = today.year
+        # The site removes the current year's page in December; the next year's
+        # page then also lists the remaining dates of the current year.
+        first = this_year + 1 if today.month == 12 else this_year
+        years = range(first, this_year + min(YEARS_AHEAD, settings.max_crawl_pages))
         seen: set[tuple[str, date, date]] = set()
         results: list[MarketData] = []
         pages_read = 0
