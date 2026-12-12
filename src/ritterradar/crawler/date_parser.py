@@ -85,8 +85,8 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
         day1, day2, month_str, year = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4))
         month = _month(month_str)
         if month:
-            start = _safe_date(year, month, day1)
-            end = _safe_date(year, month, day2)
+            start = safe_date(year, month, day1)
+            end = safe_date(year, month, day2)
             if start and end:
                 return start, end
 
@@ -98,8 +98,8 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
         month1 = _month(month1_str)
         month2 = _month(month2_str)
         if month1 and month2:
-            start = _safe_date(year, month1, day1)
-            end = _safe_date(year, month2, day2)
+            start = safe_date(range_start_year(month1, month2, year), month1, day1)
+            end = safe_date(year, month2, day2)
             if start and end:
                 return start, end
 
@@ -108,8 +108,8 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
     if m:
         day1, month1 = int(m.group(1)), int(m.group(2))
         day2, month2, year = int(m.group(3)), int(m.group(4)), int(m.group(5))
-        start = _safe_date(year, month1, day1)
-        end = _safe_date(year, month2, day2)
+        start = safe_date(range_start_year(month1, month2, year), month1, day1)
+        end = safe_date(year, month2, day2)
         if start and end:
             return start, end
 
@@ -118,8 +118,8 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
     if m:
         day1, month1, year1 = int(m.group(1)), int(m.group(2)), int(m.group(3))
         day2, month2, year2 = int(m.group(4)), int(m.group(5)), int(m.group(6))
-        start = _safe_date(year1, month1, day1)
-        end = _safe_date(year2, month2, day2)
+        start = safe_date(year1, month1, day1)
+        end = safe_date(year2, month2, day2)
         if start and end:
             return start, end
 
@@ -129,7 +129,7 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
         day, month_str, year = int(m.group(1)), m.group(2), int(m.group(3))
         month = _month(month_str)
         if month:
-            d = _safe_date(year, month, day)
+            d = safe_date(year, month, day)
             if d:
                 return d, d
 
@@ -137,18 +137,27 @@ def parse_date_range(text: str) -> tuple[date, date] | None:
     m = _PATTERNS[5].search(text)
     if m:
         day, month, year = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        d = _safe_date(year, month, day)
+        d = safe_date(year, month, day)
         if d:
             return d, d
 
     return None
 
 
+def range_start_year(start_month: int, end_month: int, end_year: int) -> int:
+    """Return the start year of a range whose year is written only at its end.
+
+    "28.12. - 02.01.2027" crosses New Year, so the start lies in 2026.
+    """
+    return end_year - 1 if start_month > end_month else end_year
+
+
 def _month(name: str) -> int | None:
     return _DE_MONTHS.get(name.lower())
 
 
-def _safe_date(year: int, month: int, day: int) -> date | None:
+def safe_date(year: int, month: int, day: int) -> date | None:
+    """Build a date, returning ``None`` for impossible calendar values."""
     try:
         return date(year, month, day)
     except ValueError:

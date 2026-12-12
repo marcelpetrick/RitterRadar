@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from ritterradar.crawler.date_parser import parse_date_range
+from ritterradar.crawler.date_parser import parse_date_range, range_start_year
 
 
 def test_range_spanning_months():
@@ -59,3 +59,19 @@ def test_unparseable_dates_are_rejected_instead_of_guessed(text):
 )
 def test_invalid_range_start_falls_back_to_the_valid_single_day(text, expected):
     assert parse_date_range(text) == (expected, expected)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["28.12. - 02.01.2027", "28.12.-02.01.2027", "28. Dezember bis 2. Januar 2027"],
+)
+def test_ranges_crossing_new_year_start_in_the_previous_year(text):
+    assert parse_date_range(text) == (date(2026, 12, 28), date(2027, 1, 2))
+
+
+def test_range_start_year_only_shifts_when_the_start_month_is_later():
+    assert range_start_year(12, 1, 2027) == 2026
+    assert range_start_year(7, 8, 2027) == 2027
+    assert range_start_year(7, 7, 2027) == 2027
+    # A full numeric range keeps both written years.
+    assert parse_date_range("28.12.2026 - 02.01.2027") == (date(2026, 12, 28), date(2027, 1, 2))

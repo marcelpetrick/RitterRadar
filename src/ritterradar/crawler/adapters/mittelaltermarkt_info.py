@@ -39,6 +39,7 @@ from datetime import date
 from bs4 import BeautifulSoup, Tag
 
 from ritterradar.crawler.base_adapter import AbstractCrawlerAdapter, MarketData
+from ritterradar.crawler.date_parser import range_start_year, safe_date
 from ritterradar.crawler.http_client import PoliteHttpClient
 from ritterradar.crawler.registry import register
 
@@ -70,13 +71,6 @@ _TYPE_KEYWORDS: dict[str, list[str]] = {
 }
 
 
-def _safe_date(year: int, month: int, day: int) -> date | None:
-    try:
-        return date(year, month, day)
-    except ValueError:
-        return None
-
-
 def _parse_dates(m: re.Match[str]) -> tuple[date, date] | None:
     year = int(m.group("year"))
     d1 = int(m.group("d1"))
@@ -84,15 +78,14 @@ def _parse_dates(m: re.Match[str]) -> tuple[date, date] | None:
     if m.group("d2") is None:
         if m1 is None:
             return None
-        single = _safe_date(year, m1, d1)
+        single = safe_date(year, m1, d1)
         return (single, single) if single else None
 
     d2, m2 = int(m.group("d2")), int(m.group("m2"))
     start_month = m1 if m1 is not None else m2
     # "27.12. – 02.01. 2027": the start lies in the previous year
-    start_year = year - 1 if start_month > m2 else year
-    start = _safe_date(start_year, start_month, d1)
-    end = _safe_date(year, m2, d2)
+    start = safe_date(range_start_year(start_month, m2, year), start_month, d1)
+    end = safe_date(year, m2, d2)
     if start is None or end is None or end < start:
         return None
     return start, end
