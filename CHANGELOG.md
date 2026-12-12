@@ -6,7 +6,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [0.2.22] — 2026-12-12
+## [0.2.25] — 2026-12-12
 ### Added
 - `eventgilde` adapter: ~500 dated German events from the eventgilde.com year
   pages (current and next year), parsed from the embedded Nuxt payload with
@@ -48,7 +48,11 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 - Write endpoints committed after responding, so a locked database reported
   success; they now commit first and answer 503 on failure.
 - Another source no longer overwrites an event's end date and programme.
-- Date ranges crossing New Year are kept instead of dropped.
+- Date ranges crossing New Year are kept instead of dropped; ranges that end
+  before they start in the source data are skipped and logged without marking
+  the crawl partial.
+- December crawls read only the next EventGilde year page, because the site
+  removes the current year's page.
 - The UI reported failed saves (home location, history, hide, crawl trigger) as
   success, and the crawler log stopped after 100 jobs.
 
